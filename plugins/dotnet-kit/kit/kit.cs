@@ -440,7 +440,7 @@ static class Hooks
             if (Guards.IsCondensable(command))
             {
                 var updated = toolInput.DeepClone().AsObject();
-                updated["command"] = $"dotnet run \"{Repo.KitFile}\" -- run {command}";
+                updated["command"] = $"dotnet run --file \"{Repo.KitFile}\" -- run {command}";
                 // "allow" only skips the prompt for this narrowly matched command; deny/ask rules still apply.
                 return Decide("allow", "dotnet output condensed by the kit", updated);
             }
@@ -792,6 +792,8 @@ static class Setup
             ["root"] = root,
             ["isGitRepo"] = Directory.Exists(Path.Combine(root, ".git")) || File.Exists(Path.Combine(root, ".git")),
             ["hasDotnetCode"] = Repo.HasDotnet(root),
+            // Unity regenerates its .csproj files and builds through the editor, so the kit does not support it.
+            ["isUnity"] = Directory.Exists(Path.Combine(root, "Assets")) && Directory.Exists(Path.Combine(root, "ProjectSettings")),
             ["initialized"] = marker is not null,
             ["mode"] = marker?["mode"]?.DeepClone(),
             ["lastChoices"] = marker?["choices"]?.DeepClone(),

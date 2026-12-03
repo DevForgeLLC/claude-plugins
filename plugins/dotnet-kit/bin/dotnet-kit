@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
 # dotnet-kit <command> [args]: the kit's helper commands (see kit/kit.cs).
-exec dotnet run "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/kit/kit.cs" -- "$@"
+exec dotnet run --file "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/kit/kit.cs" -- "$@"
