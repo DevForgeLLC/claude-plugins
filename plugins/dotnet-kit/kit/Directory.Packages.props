@@ -1,0 +1,6 @@
+<Project>
+  <!-- Isolates kit.cs from the repo's central package management. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,20 @@
+<Project>
+  <!--
+    Packages banned by default. Defaults instead: Dapper for SQL, the database's own SDK for NoSQL
+    (no ORM), plain mapping code, and direct calls instead of a mediator.
+    To approve one for a project after the user agrees, add KitApproved="true" to its PackageReference
+    with a comment saying why.
+  -->
+  <PropertyGroup>
+    <KitBannedPackagePattern>(^|\.)EntityFramework(Core)?(\.|$)|^(AutoMapper|Mapster|MediatR|NHibernate|MongoFramework|MongoDB\.Entities)(\.|$)</KitBannedPackagePattern>
+  </PropertyGroup>
+
+  <Target Name="KitCheckBannedPackages" BeforeTargets="CollectPackageReferences;CoreCompile" Condition="'$(KitBannedPackagePattern)' != ''">
+    <ItemGroup>
+      <_KitBannedPackage Include="@(PackageReference)"
+                         Condition="'%(PackageReference.KitApproved)' != 'true' and $([System.Text.RegularExpressions.Regex]::IsMatch('%(PackageReference.Identity)', '$(KitBannedPackagePattern)'))" />
+    </ItemGroup>
+    <Error Condition="'@(_KitBannedPackage)' != ''"
+           Text="Banned package(s): @(_KitBannedPackage). Use Dapper for SQL, the database's own SDK for NoSQL, plain mapping code, and direct calls. If the user approves an exception, add KitApproved=&quot;true&quot; to that PackageReference." />
+  </Target>
+</Project>

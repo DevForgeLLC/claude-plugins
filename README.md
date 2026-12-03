@@ -1,0 +1,21 @@
+# DevForge Claude Code plugins
+
+Claude Code plugins from DevForge. Add the catalog once, then install the plugins you want.
+
+```powershell
+claude plugin install dotnet-kit --marketplace DevForgeLLC/claude-plugins
+```
+
+That command adds the catalog (named `devforge`) and installs `dotnet-kit` in one step. Later plugins install with `claude plugin install <plugin>@devforge`.
+
+## Plugins
+
+| Plugin | What it does |
+| --- | --- |
+| [dotnet-kit](plugins/dotnet-kit/README.md) | Simple, modern .NET with Claude Code: a `/dotnet-kit:start` menu, codebase evaluation with a project wiki, a chief-of-staff workflow, build-enforced architecture defaults, quality gates, and multi-axis review. |
+
+## Adding a plugin to this catalog
+
+1. Put the plugin in `plugins/<name>/` (or in its own repo and point a `github` source at it).
+2. Add an entry to `.claude-plugin/marketplace.json` with the same `name` as the plugin's `plugin.json`.
+3. Run `claude plugin validate .` and install it locally before pushing.

@@ -1,0 +1,5 @@
+T:Microsoft.AspNetCore.Mvc.ControllerBase;Use Minimal APIs (MapGet/MapPost in a MapGroup per feature), not controllers.
+T:Microsoft.AspNetCore.Mvc.Controller;Use Minimal APIs, not controllers.
+T:Microsoft.AspNetCore.Mvc.ApiControllerAttribute;Use Minimal APIs, not controllers.
+M:Microsoft.Extensions.DependencyInjection.MvcServiceCollectionExtensions.AddControllers(Microsoft.Extensions.DependencyInjection.IServiceCollection);Use Minimal APIs, not controllers.
+M:Microsoft.Extensions.DependencyInjection.MvcServiceCollectionExtensions.AddControllersWithViews(Microsoft.Extensions.DependencyInjection.IServiceCollection);Use Minimal APIs (and Razor Pages/Blazor for UI), not MVC controllers.

@@ -1,0 +1,14 @@
+{
+  "name": "devforge",
+  "owner": {
+    "name": "DevForge LLC"
+  },
+  "plugins": [
+    {
+      "name": "dotnet-kit",
+      "source": "./plugins/dotnet-kit",
+      "description": "Simple, modern .NET with Claude Code: /dotnet-kit:start to pick a workflow, evaluate an app, or hand work to a chief of staff."
+    }
+  ],
+  "description": "DevForge Claude Code plugins."
+}

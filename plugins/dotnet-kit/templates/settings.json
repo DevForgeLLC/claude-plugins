@@ -1,0 +1,64 @@
+{
+  "env": {
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet",
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "300000"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(dotnet build *)",
+      "Bash(dotnet test *)",
+      "Bash(dotnet restore *)",
+      "Bash(dotnet format *)",
+      "Bash(dotnet list *)",
+      "Bash(dotnet --list-sdks)",
+      "Bash(dotnet --info)",
+      "PowerShell(dotnet build *)",
+      "PowerShell(dotnet test *)",
+      "PowerShell(dotnet restore *)",
+      "PowerShell(dotnet format *)",
+      "PowerShell(dotnet list *)",
+      "PowerShell(dotnet --list-sdks)",
+      "PowerShell(dotnet --info)",
+      "Bash(dotnet-kit *)",
+      "PowerShell(dotnet-kit *)",
+      "Edit(docs/wiki/**)",
+      "Edit(docs/specs/**)"
+    ],
+    "ask": [
+      "Bash(dotnet new *)",
+      "Bash(dotnet sln *)",
+      "Bash(dotnet add *)",
+      "Bash(dotnet remove *)",
+      "Bash(dotnet package *)",
+      "Bash(dotnet reference *)",
+      "Bash(dotnet nuget *)",
+      "Bash(dotnet tool *)",
+      "Bash(dotnet workload *)",
+      "Bash(git push *)",
+      "PowerShell(dotnet new *)",
+      "PowerShell(dotnet sln *)",
+      "PowerShell(dotnet add *)",
+      "PowerShell(dotnet remove *)",
+      "PowerShell(dotnet package *)",
+      "PowerShell(dotnet reference *)",
+      "PowerShell(dotnet nuget *)",
+      "PowerShell(dotnet tool *)",
+      "PowerShell(dotnet workload *)",
+      "PowerShell(git push *)"
+    ],
+    "deny": [
+      "Read(bin/**)",
+      "Read(obj/**)",
+      "Read(TestResults/**)",
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(*.pfx)",
+      "Read(*.p12)",
+      "Read(*.snk)",
+      "Read(~/.microsoft/usersecrets/**)",
+      "Read(~/AppData/Roaming/Microsoft/UserSecrets/**)",
+      "Read(~/.nuget/NuGet/NuGet.Config)",
+      "Read(~/AppData/Roaming/NuGet/NuGet.Config)"
+    ]
+  }
+}

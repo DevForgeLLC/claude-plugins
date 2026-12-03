@@ -1,0 +1,35 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear",
+        "hooks": [
+          { "type": "command", "command": "dotnet", "args": ["run", "${CLAUDE_PLUGIN_ROOT}/kit/kit.cs", "--", "session-start"], "timeout": 90 }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Read|Write",
+        "hooks": [
+          { "type": "command", "command": "dotnet", "args": ["run", "${CLAUDE_PLUGIN_ROOT}/kit/kit.cs", "--", "pre-tool"], "timeout": 90 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "dotnet", "args": ["run", "${CLAUDE_PLUGIN_ROOT}/kit/kit.cs", "--", "gate"], "timeout": 600 }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "(^|:)implementer$",
+        "hooks": [
+          { "type": "command", "command": "dotnet", "args": ["run", "${CLAUDE_PLUGIN_ROOT}/kit/kit.cs", "--", "gate"], "timeout": 600 }
+        ]
+      }
+    ]
+  }
+}

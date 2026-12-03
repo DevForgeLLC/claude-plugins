@@ -1,0 +1,3 @@
+<Project>
+  <!-- Isolates kit.cs from the repo's Directory.Build.targets (banned-package check). -->
+</Project>
