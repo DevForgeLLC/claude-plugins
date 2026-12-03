@@ -1,0 +1,387 @@
+#!/usr/bin/env bash
+# unity-kit <command> [args]: helpers and hooks for the unity-kit plugin.
+#   status                  JSON: Unity project, editors, setup state
+#   init --mode new|existing [--choices '<json>']   set the repo up (never overwrites files)
+#   templates               project templates of the newest stable editor
+#   new <path> [template]   create a Unity project with the newest stable editor
+#   compile                 compile the project in batchmode; prints errors
+#   test                    run EditMode/PlayMode tests if the project has test assemblies
+#   facts                   write .claude/.state/facts.md for /unity-kit:evaluate
+#   review-bundle [base]    write the diff + structure report reviewers read
+#   session-start | gate    hooks
+# Bash on purpose: Claude Code on Windows needs Git Bash anyway; the .NET SDK and jq may be missing.
+
+KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+STATE="$ROOT/.claude/.state"
+MARKER="$ROOT/.claude/unity-kit.json"
+
+die() { echo "unity-kit: $*" >&2; exit 1; }
+npath() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
+upath() { if command -v cygpath >/dev/null 2>&1; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
+json_escape() { awk 'BEGIN{ORS=""} {gsub(/\\/,"\\\\"); gsub(/"/,"\\\""); gsub(/\t/,"\\t"); gsub(/\r/,""); if (NR>1) print "\\n"; print}'; }
+json_str() { printf '"%s"' "$(printf '%s' "$1" | json_escape)"; }
+json_list() { local first=1; printf '['; while IFS= read -r l; do [ -z "$l" ] && continue; [ $first = 1 ] || printf ', '; json_str "$l"; first=0; done; printf ']'; }
+rel() { local p="${1#"$ROOT"}"; p="${p#/}"; printf '%s' "${p:-.}"; }
+
+# The Unity project: the repo root, or the first folder up to 3 levels down that has ProjectSettings/ProjectVersion.txt.
+project_dir() {
+  [ -f "$ROOT/ProjectSettings/ProjectVersion.txt" ] && { printf '%s' "$ROOT"; return; }
+  local f
+  f=$(find "$ROOT" -maxdepth 4 -path '*/ProjectSettings/ProjectVersion.txt' -not -path '*/Library/*' -not -path '*/node_modules/*' 2>/dev/null | sort | head -1)
+  [ -n "$f" ] && printf '%s' "$(dirname "$(dirname "$f")")"
+}
+PROJ="$(project_dir)"
+project_version() { [ -n "$PROJ" ] && sed -n 's/^m_EditorVersion: *//p' "$PROJ/ProjectSettings/ProjectVersion.txt" | tr -d '\r'; }
+
+# Unity Hub editor folders: default install location plus the Hub's secondary install path.
+hub_dirs() {
+  local pf sec f
+  if [ -n "$PROGRAMFILES" ]; then pf="$(upath "$PROGRAMFILES")"; echo "$pf/Unity/Hub/Editor"; fi
+  echo "/Applications/Unity/Hub/Editor"
+  echo "$HOME/Unity/Hub/Editor"
+  for f in "${APPDATA:+$(upath "$APPDATA")/UnityHub/secondaryInstallPath.json}" \
+           "$HOME/Library/Application Support/UnityHub/secondaryInstallPath.json" \
+           "$HOME/.config/UnityHub/secondaryInstallPath.json"; do
+    [ -f "$f" ] || continue
+    sec="$(tr -d '"\r\n' < "$f" | sed 's/\\\\/\\/g')"
+    [ -n "$sec" ] && upath "$sec" && echo
+  done
+}
+editor_in() { # <dir> <version>
+  local c
+  for c in "$1/$2/Editor/Unity.exe" "$1/$2/Unity.app/Contents/MacOS/Unity" "$1/$2/Editor/Unity"; do
+    [ -x "$c" ] || [ -f "$c" ] && { printf '%s' "$c"; return 0; }
+  done
+  return 1
+}
+installed_versions() {
+  local d v
+  hub_dirs | sort -u | while IFS= read -r d; do
+    [ -d "$d" ] || continue
+    for v in "$d"/*/; do v="$(basename "$v")"; editor_in "$d" "$v" >/dev/null && echo "$v"; done
+  done | sort -u -V
+}
+latest_stable() { installed_versions | grep -E '^[0-9]+\.[0-9]+\.[0-9]+f[0-9]+$' | sort -V | tail -1; }
+editor_for() { # <version> -> path of Unity executable
+  local d e
+  [ -n "$UNITY_EDITOR" ] && { printf '%s' "$(upath "$UNITY_EDITOR")"; return 0; }
+  [ -n "$1" ] || return 1
+  while IFS= read -r d; do e="$(editor_in "$d" "$1")" && { printf '%s' "$e"; return 0; }; done < <(hub_dirs | sort -u)
+  return 1
+}
+need_editor() {
+  [ -n "$PROJ" ] || die "no Unity project found (ProjectSettings/ProjectVersion.txt)"
+  EXE="$(editor_for "$(project_version)")" || die "Unity $(project_version) is not installed. Install it through Unity Hub, or set UNITY_EDITOR to an editor's path."
+}
+
+marker_mode() { [ -f "$MARKER" ] && sed -n 's/^ *"mode": *"\([a-z]*\)".*/\1/p' "$MARKER"; }
+marker_choices() { [ -f "$MARKER" ] && sed -n 's/^ *"choices": *//p' "$MARKER"; }
+
+test_asmdefs() { [ -n "$PROJ" ] && grep -l -E 'UnityEngine\.TestRunner|UNITY_INCLUDE_TESTS' -r --include='*.asmdef' "$PROJ/Assets" 2>/dev/null; }
+editor_only() { tr -d ' \t\r\n' < "$1" | grep -q '"includePlatforms":\["Editor"\]'; }
+cs_files() { find "$PROJ/Assets" -name '*.cs' -type f 2>/dev/null; }
+
+# Unity prints the "already open" error to stdout, not the log file, so check both.
+editor_open_in() { cat "$1" "$1.out" 2>/dev/null | grep -q -i -E 'another Unity instance is running|Multiple Unity instances cannot open the same project'; }
+EDITOR_OPEN_MSG="Unity has this project open, so the kit can't compile it in batchmode. Check the editor's Console, or close the editor and rerun."
+
+cmd_status() {
+  local pv latest exe found=false tests=false
+  pv="$(project_version)"; latest="$(latest_stable)"
+  exe="$(editor_for "$pv")" && found=true
+  [ -n "$(test_asmdefs)" ] && tests=true
+  printf '{\n'
+  printf '  "root": %s,\n' "$(json_str "$ROOT")"
+  printf '  "isGitRepo": %s,\n' "$([ -e "$ROOT/.git" ] && echo true || echo false)"
+  printf '  "isUnity": %s,\n' "$([ -n "$PROJ" ] && echo true || echo false)"
+  printf '  "projectPath": %s,\n' "$([ -n "$PROJ" ] && json_str "$(rel "$PROJ")" || echo null)"
+  printf '  "projectVersion": %s,\n' "$([ -n "$pv" ] && json_str "$pv" || echo null)"
+  printf '  "editorFound": %s,\n' "$found"
+  printf '  "installedVersions": %s,\n' "$(installed_versions | json_list)"
+  printf '  "latestInstalled": %s,\n' "$([ -n "$latest" ] && json_str "$latest" || echo null)"
+  printf '  "initialized": %s,\n' "$([ -f "$MARKER" ] && echo true || echo false)"
+  printf '  "mode": %s,\n' "$(m="$(marker_mode)"; [ -n "$m" ] && json_str "$m" || echo null)"
+  printf '  "lastChoices": %s,\n' "$(c="$(marker_choices)"; echo "${c:-null}")"
+  printf '  "hasWiki": %s,\n' "$([ -f "$ROOT/docs/wiki/index.md" ] && echo true || echo false)"
+  printf '  "hasClaudeMd": %s,\n' "$([ -f "$ROOT/CLAUDE.md" ] && echo true || echo false)"
+  printf '  "hasTests": %s\n' "$tests"
+  printf '}\n'
+}
+
+cmd_init() {
+  local mode="" choices="" wrote=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --mode) mode="$2"; shift 2 ;;
+      --choices) choices="$2"; shift 2 ;;
+      *) die "init: unknown argument $1" ;;
+    esac
+  done
+  [ -n "$mode" ] || mode="$(marker_mode)"
+  case "$mode" in new|existing) ;; *) die "init: --mode new|existing is required" ;; esac
+  [ -n "$choices" ] || choices="$(marker_choices)"
+  mkdir -p "$STATE"
+  [ -f "$MARKER" ] || wrote+=(".claude/unity-kit.json")
+  { printf '{\n  "mode": "%s"' "$mode"; [ -n "$choices" ] && printf ',\n  "choices": %s' "$choices"; printf '\n}\n'; } > "$MARKER"
+
+  if [ ! -f "$ROOT/.claude/settings.json" ]; then
+    cp "$KIT_DIR/templates/settings.json" "$ROOT/.claude/settings.json"; wrote+=(".claude/settings.json")
+  elif ! grep -q 'unity-kit' "$ROOT/.claude/settings.json"; then
+    echo "kept .claude/settings.json; merge permissions from $KIT_DIR/templates/settings.json by hand if you want them"
+  fi
+
+  local tpl="$KIT_DIR/templates/$mode/CLAUDE.md" name
+  name="$(basename "$ROOT")"
+  if [ ! -f "$ROOT/CLAUDE.md" ]; then
+    sed "s/__REPO_NAME__/$name/" "$tpl" > "$ROOT/CLAUDE.md"; wrote+=("CLAUDE.md")
+  elif ! grep -q '<!-- unity-kit -->' "$ROOT/CLAUDE.md"; then
+    { echo; sed -n '/<!-- unity-kit -->/,$p' "$tpl"; } >> "$ROOT/CLAUDE.md"; wrote+=("CLAUDE.md (appended the unity-kit section)")
+  fi
+
+  local gi="$ROOT/.gitignore" line added=0
+  while IFS= read -r line; do
+    [ -z "$line" ] && continue
+    grep -qxF "$line" "$gi" 2>/dev/null && continue
+    [ $added = 0 ] && { [ -s "$gi" ] && echo >> "$gi"; echo "# Unity (unity-kit)" >> "$gi"; }
+    echo "$line" >> "$gi"; added=$((added+1))
+  done < "$KIT_DIR/templates/gitignore"
+  [ $added -gt 0 ] && wrote+=(".gitignore (+$added lines)")
+
+  # The gate compiles only when scripts change after this point.
+  touch "$STATE/gate-pass"
+  if [ ${#wrote[@]} -gt 0 ]; then printf 'wrote: %s' "${wrote[0]}"; printf ', %s' "${wrote[@]:1}"; echo; else echo "nothing to write; choices saved"; fi
+}
+
+template_dir() { # <Unity executable> -> ProjectTemplates folder
+  local d
+  d="$(dirname "$1")"
+  for c in "$d/Data/Resources/PackageManager/ProjectTemplates" "$d/../Resources/PackageManager/ProjectTemplates"; do
+    [ -d "$c" ] && { printf '%s' "$c"; return 0; }
+  done
+  return 1
+}
+cmd_templates() {
+  local v exe td
+  v="$(latest_stable)"; [ -n "$v" ] || die "no stable Unity editor installed through Unity Hub"
+  exe="$(editor_for "$v")"
+  echo "editor: $v"
+  td="$(template_dir "$exe")" || { echo "templates: none found (new creates an empty Built-in project)"; return 0; }
+  echo "templates:"; ls "$td" | sed -n 's/^com\.unity\.template\.\(.*\)-[0-9][0-9.]*\.tgz$/  \1/p'
+}
+cmd_new() {
+  local path="$1" want="${2:-urp-blank}" v exe td tgz start
+  [ -n "$path" ] || die "usage: unity-kit new <path> [template]"
+  [ -e "$path/ProjectSettings" ] && die "$path is already a Unity project"
+  [ -e "$path" ] && [ -n "$(ls -A "$path" 2>/dev/null)" ] && die "$path exists and isn't empty; pick a new folder (for example a subfolder of the repo)"
+  v="$(latest_stable)"; [ -n "$v" ] || die "no stable Unity editor installed through Unity Hub"
+  exe="$(editor_for "$v")"
+  td="$(template_dir "$exe")" && tgz="$(ls "$td"/com.unity.template."$want"-*.tgz 2>/dev/null | sort -V | tail -1)"
+  [ -n "$want" ] && [ -z "$tgz" ] && [ "$want" != "empty" ] && die "template '$want' not found; run unity-kit templates (or use 'empty')"
+  mkdir -p "$STATE"; start=$SECONDS
+  "$exe" -batchmode -nographics -quit -createProject "$(npath "$path")" ${tgz:+-cloneFromTemplate "$(npath "$tgz")"} -logFile "$(npath "$STATE/unity-new.log")" >/dev/null 2>&1
+  local code=$?
+  [ $code = 0 ] && [ -f "$path/ProjectSettings/ProjectVersion.txt" ] || die "project creation failed (exit $code); log: $STATE/unity-new.log"
+  touch "$STATE/gate-pass"
+  echo "created $path with Unity $v, template $([ -n "$tgz" ] && echo "$want" || echo empty), in $((SECONDS-start))s"
+}
+
+# Runs the editor in batchmode. Exit: 0 ok, 1 errors (printed), 3 editor has the project open.
+cmd_compile() {
+  need_editor; mkdir -p "$STATE"
+  local log="$STATE/unity-compile.log" start=$SECONDS code errs
+  "$EXE" -batchmode -nographics -quit -projectPath "$(npath "$PROJ")" -logFile "$(npath "$log")" > "$log.out" 2>&1; code=$?
+  editor_open_in "$log" && { echo "editor-open: $EDITOR_OPEN_MSG"; return 3; }
+  errs="$(grep -E 'error CS[0-9]+' "$log" | sed 's/^ *//' | sort -u)"
+  if [ -n "$errs" ]; then
+    echo "compile: $(printf '%s\n' "$errs" | wc -l | tr -d ' ') error(s) (full log: .claude/.state/unity-compile.log)"
+    printf '%s\n' "$errs" | head -n "${UNITY_KIT_MAX_ERRORS:-20}"
+    return 1
+  fi
+  if [ $code != 0 ]; then
+    echo "compile: Unity exited with $code (full log: .claude/.state/unity-compile.log)"
+    grep -i -E 'error|exception|aborting' "$log" | grep -v -i -E 'licens|curl error|access token' | tail -n 15
+    return 1
+  fi
+  echo "compile: ok ($((SECONDS-start))s)"
+}
+
+cmd_test() {
+  need_editor; mkdir -p "$STATE"
+  local defs edit=0 play=0 f p rc=0 res log code
+  defs="$(test_asmdefs)"
+  [ -n "$defs" ] || { echo "test: no test assemblies"; return 0; }
+  while IFS= read -r f; do if editor_only "$f"; then edit=1; else play=1; fi; done <<< "$defs"
+  for p in EditMode PlayMode; do
+    { [ $p = EditMode ] && [ $edit = 0 ]; } && continue
+    { [ $p = PlayMode ] && [ $play = 0 ]; } && continue
+    res="$STATE/test-$p.xml"; log="$STATE/test-$p.log"; rm -f "$res"
+    "$EXE" -batchmode -nographics -projectPath "$(npath "$PROJ")" -runTests -testPlatform $p -testResults "$(npath "$res")" -logFile "$(npath "$log")" > "$log.out" 2>&1; code=$?
+    editor_open_in "$log" && { echo "editor-open: $EDITOR_OPEN_MSG"; return 3; }
+    if [ ! -f "$res" ]; then
+      echo "test $p: no results (exit $code); log: .claude/.state/test-$p.log"
+      grep -E 'error CS[0-9]+' "$log" | sed 's/^ *//' | sort -u | head -n 20
+      rc=1; continue
+    fi
+    local run; run="$(grep -o '<test-run [^>]*' "$res" | head -1)"
+    echo "test $p: total $(echo "$run" | grep -o 'total="[0-9]*"' | tr -dc 0-9), passed $(echo "$run" | grep -o 'passed="[0-9]*"' | tr -dc 0-9), failed $(echo "$run" | grep -o 'failed="[0-9]*"' | tr -dc 0-9)"
+    if [ $code != 0 ]; then
+      grep -o '<test-case [^>]*result="Failed"[^>]*' "$res" | grep -o 'fullname="[^"]*"' | sed 's/fullname="\(.*\)"/  failed: \1/' | head -n 20
+      rc=1
+    fi
+  done
+  return $rc
+}
+
+cmd_facts() {
+  [ -n "$PROJ" ] || die "no Unity project found"
+  mkdir -p "$STATE"
+  local out="$STATE/facts.md" P="$PROJ" manifest="$PROJ/Packages/manifest.json"
+  {
+    echo "# Facts"
+    echo "Generated $(date +%Y-%m-%d) at commit $(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo none)."
+    echo
+    echo "## Project"
+    echo "- Path: $(rel "$P")"
+    echo "- Unity: $(project_version) (newest stable installed: $(latest_stable))"
+    grep -q 'render-pipelines.universal' "$manifest" && echo "- Render pipeline: URP" || { grep -q 'render-pipelines.high-definition' "$manifest" && echo "- Render pipeline: HDRP" || echo "- Render pipeline: Built-in"; }
+    echo "- Input: $(case "$(sed -n 's/^ *activeInputHandler: *//p' "$P/ProjectSettings/ProjectSettings.asset" | tr -d '\r')" in 0) echo "legacy Input Manager";; 1) echo "Input System package";; 2) echo "both";; *) echo "unknown";; esac)"
+    echo "- Asset serialization: $(case "$(sed -n 's/^ *m_SerializationMode: *//p' "$P/ProjectSettings/EditorSettings.asset" | tr -d '\r')" in 2) echo "Force Text";; 1) echo "Force Binary (diffs and merges won't work)";; 0) echo "Mixed";; *) echo "unknown";; esac)"
+    echo
+    echo "## Packages (Packages/manifest.json)"
+    grep -o '"[a-z0-9.-]*": *"[^"]*"' "$manifest" | grep -v -E '"url"|com\.unity\.modules\.' | sed 's/"\([^"]*\)": *"\([^"]*\)"/- \1 \2/'
+    echo "- plus $(grep -c 'com\.unity\.modules\.' "$manifest") built-in engine modules"
+    echo
+    echo "## Assemblies (asmdef)"
+    local a; a="$(find "$P/Assets" -name '*.asmdef' 2>/dev/null | sort)"
+    if [ -n "$a" ]; then while IFS= read -r f; do echo "- $(rel "$f")$(grep -q -E 'UnityEngine\.TestRunner|UNITY_INCLUDE_TESTS' "$f" && echo ' (tests)')"; done <<< "$a"; else echo "- none: all scripts compile into Assembly-CSharp"; fi
+    echo
+    echo "## Scripts"
+    local n lines; n="$(cs_files | wc -l | tr -d ' ')"
+    lines="$( (cs_files | tr '\n' '\0' | xargs -0 cat 2>/dev/null) | wc -l | tr -d ' ')"
+    echo "- C# files under Assets: $n, lines: $lines"
+    echo "- Largest:"; cs_files | tr '\n' '\0' | xargs -0 wc -l 2>/dev/null | grep -v ' total$' | sort -rn | head -5 | while read -r c f; do echo "  - $(rel "$f"): $c lines"; done
+    echo "- Pattern counts (files): Update methods $(cs_files | tr '\n' '\0' | xargs -0 grep -l -E 'void (Fixed|Late)?Update\(' 2>/dev/null | wc -l | tr -d ' '), static Instance singletons $(cs_files | tr '\n' '\0' | xargs -0 grep -l -E 'static .*\bInstance\b' 2>/dev/null | wc -l | tr -d ' '), Find/FindObjectOfType $(cs_files | tr '\n' '\0' | xargs -0 grep -l -E 'GameObject\.Find|FindObject(s)?(Of|By)Type' 2>/dev/null | wc -l | tr -d ' '), Resources.Load $(cs_files | tr '\n' '\0' | xargs -0 grep -l 'Resources\.Load' 2>/dev/null | wc -l | tr -d ' '), BinaryFormatter $(cs_files | tr '\n' '\0' | xargs -0 grep -l 'BinaryFormatter' 2>/dev/null | wc -l | tr -d ' ')"
+    echo
+    echo "## Scenes"
+    echo "- In Assets: $(find "$P/Assets" -name '*.unity' 2>/dev/null | wc -l | tr -d ' ')"
+    echo "- In build settings:"; sed -n 's/^ *path: *//p' "$P/ProjectSettings/EditorBuildSettings.asset" 2>/dev/null | tr -d '\r' | sed 's/^/  - /'
+    echo
+    echo "## .meta problems"
+    meta_problems "$P" | sed 's/^/- /' | head -n 30
+    echo
+    echo "## Compile"
+    cmd_compile 2>&1 | sed 's/^/    /'
+    echo
+    echo "## Tests"
+    if [ -n "$(test_asmdefs)" ]; then cmd_test 2>&1 | sed 's/^/    /'; else echo "- none (no test assemblies)"; fi
+  } > "$out"
+  echo "facts written to .claude/.state/facts.md"
+  sed -n '/^## Compile/,$p' "$out"
+}
+
+# Orphan .meta files, and git-tracked assets whose .meta isn't tracked (breaks references for everyone else).
+meta_problems() {
+  local P="$1" m
+  find "$P/Assets" -name '*.meta' 2>/dev/null | while IFS= read -r m; do [ -e "${m%.meta}" ] || echo "orphan .meta: $(rel "$m")"; done
+  if git -C "$ROOT" rev-parse >/dev/null 2>&1; then
+    local tracked; tracked="$(git -C "$P" ls-files Assets 2>/dev/null)"
+    printf '%s\n' "$tracked" | grep -v '\.meta$' | grep -v '^$' | while IFS= read -r f; do
+      printf '%s\n' "$tracked" | grep -qxF "$f.meta" || echo "asset tracked without its .meta: $f"
+    done
+  fi
+}
+
+cmd_review_bundle() {
+  git -C "$ROOT" rev-parse >/dev/null 2>&1 || die "review-bundle needs a git repo"
+  cd "$ROOT" || exit 1
+  local base="$1" branch out="$STATE/review"
+  branch="$(git rev-parse --abbrev-ref HEAD)"
+  if [ -z "$base" ]; then
+    if [ "$branch" = main ] || [ "$branch" = master ]; then base=HEAD
+    else base="$(git merge-base HEAD main 2>/dev/null || git merge-base HEAD master 2>/dev/null || echo HEAD)"; fi
+  fi
+  rm -rf "$out"; mkdir -p "$out"
+  local untracked; untracked="$(git ls-files -o --exclude-standard)"
+  { git diff --name-status "$base"; printf '%s\n' "$untracked" | grep -v '^$' | sed 's/^/A\t/'; } > "$out/files.txt"
+  [ -s "$out/files.txt" ] || { echo "no changes against $base"; return 0; }
+  git log --oneline "$base..HEAD" > "$out/commits.txt" 2>/dev/null
+  local code_paths=('*.cs' '*.asmdef' '*.asmref' '*/manifest.json' '*.inputactions' '*.uxml' '*.uss' '*.shader' '*.hlsl')
+  {
+    git diff "$base" -- "${code_paths[@]}"
+    printf '%s\n' "$untracked" | grep -E '\.(cs|asmdef|asmref|inputactions|uxml|uss|shader|hlsl)$|manifest\.json$' | while IFS= read -r f; do git diff --no-index -- /dev/null "$f"; done
+  } > "$out/diff.patch"
+  {
+    echo "# Structure of this change (base $base)"
+    echo "## Assemblies added/removed"; grep -E '\.asmdef$' "$out/files.txt" | grep -E '^[AD]' || echo "none"
+    echo "## Package changes"; grep -E '^[+-] *"com\.[^"]*"' "$out/diff.patch" || echo "none"
+    echo "## Scenes, prefabs, assets changed (YAML, not in diff.patch)"; grep -E '\.(unity|prefab|asset|mat|controller|anim|overrideController|playable)$' "$out/files.txt" || echo "none"
+    echo "## .meta problems"
+    {
+      awk -F'\t' '$1 ~ /^D/ && $2 ~ /\.meta$/ {print $2}' "$out/files.txt" | while IFS= read -r m; do [ -e "${m%.meta}" ] && echo "deleted .meta for an asset that stays: $m"; done
+      awk -F'\t' '$1 ~ /^D/ && $2 !~ /\.meta$/ && $2 ~ /Assets\// {print $2}' "$out/files.txt" | while IFS= read -r f; do [ -e "$f.meta" ] && echo "asset removed, .meta left behind: $f.meta"; done
+      awk -F'\t' '$1 ~ /^[AR]/ {print $NF}' "$out/files.txt" | grep 'Assets/' | grep -v '\.meta$' | while IFS= read -r f; do [ -e "$f.meta" ] || echo "no .meta yet (open the project in Unity before committing): $f"; done
+    } | grep . || echo "none"
+    echo "## New interfaces (implementations in Assets)"
+    local i found=0
+    for i in $(grep -E '^\+[^+].*\binterface I[A-Z][A-Za-z0-9_]*' "$out/diff.patch" | grep -o 'interface I[A-Z][A-Za-z0-9_]*' | awk '{print $2}' | sort -u); do
+      found=1; echo "- $i: $(grep -r -l -E "(:|,) *$i\b" --include='*.cs' . 2>/dev/null | wc -l | tr -d ' ') implementing file(s)"
+    done
+    [ $found = 0 ] && echo "none"
+    echo "## Singleton / manager hits in added lines"
+    grep -n -E '^\+[^+].*(static [A-Za-z<>]+ +Instance\b|class [A-Za-z0-9_]*Manager\b|DontDestroyOnLoad)' "$out/diff.patch" | head -n 20 || true
+    grep -q -E '^\+[^+].*(static [A-Za-z<>]+ +Instance\b|class [A-Za-z0-9_]*Manager\b|DontDestroyOnLoad)' "$out/diff.patch" || echo "none"
+  } > "$out/structure.txt"
+  echo "review bundle: $(wc -l < "$out/files.txt" | tr -d ' ') file(s) against $base -> .claude/.state/review/"
+}
+
+cmd_session_start() {
+  [ -n "$PROJ" ] || return 0
+  if [ ! -f "$MARKER" ]; then echo "unity-kit: this Unity project isn't set up for the kit yet. Suggest /unity-kit:start to the user."; return 0; fi
+  [ -f "$ROOT/docs/wiki/index.md" ] || echo "unity-kit: no project wiki yet. /unity-kit:start or /unity-kit:evaluate builds one."
+  local pv latest; pv="$(project_version)"; latest="$(latest_stable)"
+  if [ -n "$latest" ] && [ "$pv" != "$latest" ] && [ "$(printf '%s\n%s\n' "$pv" "$latest" | sort -V | tail -1)" = "$latest" ]; then
+    echo "unity-kit: the project uses Unity $pv; $latest is installed. Mention it once; upgrade only if the user asks."
+  fi
+  editor_for "$pv" >/dev/null || echo "unity-kit: Unity $pv (this project's version) isn't installed through Unity Hub, so compile and test checks won't run."
+}
+
+# Stop / SubagentStop hook: compile (and test) when scripts changed since the last pass.
+cmd_gate() {
+  cat > /dev/null
+  [ -f "$MARKER" ] && [ -n "$PROJ" ] && [ "${CLAUDE_GATE:-1}" != 0 ] || return 0
+  local stamp="$STATE/gate-pass" blocks="$STATE/gate-blocks" changed out rc n
+  mkdir -p "$STATE"
+  # shortcut: mtime check misses pure deletions; they're caught at the next edit or by `unity-kit compile`.
+  if [ -f "$stamp" ]; then
+    changed="$(find "$PROJ/Assets" "$PROJ/Packages" -newer "$stamp" -type f \( -name '*.cs' -o -name '*.asmdef' -o -name '*.asmref' -o -name 'manifest.json' \) 2>/dev/null | head -1)"
+    [ -n "$changed" ] || return 0
+  fi
+  editor_for "$(project_version)" >/dev/null || { printf '{"systemMessage": %s}\n' "$(json_str "unity-kit gate: Unity $(project_version) isn't installed, so the gate couldn't compile.")"; return 0; }
+  out="$(cmd_compile 2>&1)"; rc=$?
+  if [ $rc = 0 ] && [ -n "$(test_asmdefs)" ] && [ "${CLAUDE_GATE_TESTS:-1}" != 0 ]; then out="$out"$'\n'"$(cmd_test 2>&1)"; rc=$?; fi
+  if [ $rc = 3 ]; then printf '{"systemMessage": %s}\n' "$(json_str "unity-kit gate: $EDITOR_OPEN_MSG")"; return 0; fi
+  if [ $rc = 0 ]; then touch "$stamp"; rm -f "$blocks"; return 0; fi
+  n=$(( $(cat "$blocks" 2>/dev/null || echo 0) + 1 ))
+  if [ $n -gt "${CLAUDE_GATE_MAX_BLOCKS:-3}" ]; then
+    rm -f "$blocks"
+    printf '{"systemMessage": %s}\n' "$(json_str "unity-kit gate: still failing after ${CLAUDE_GATE_MAX_BLOCKS:-3} attempts; handing back. Last result:"$'\n'"$out")"
+    return 0
+  fi
+  echo $n > "$blocks"
+  printf '{"decision": "block", "reason": %s}\n' "$(json_str "unity-kit gate: the project doesn't pass. Fix the cause before finishing."$'\n'"$out")"
+}
+
+case "$1" in
+  status) cmd_status ;;
+  init) shift; cmd_init "$@" ;;
+  templates) cmd_templates ;;
+  new) shift; cmd_new "$@" ;;
+  compile) cmd_compile ;;
+  test) cmd_test ;;
+  facts) cmd_facts ;;
+  review-bundle) shift; cmd_review_bundle "$1" ;;
+  session-start) cmd_session_start ;;
+  gate) cmd_gate ;;
+  *) echo "usage: unity-kit status|init --mode new|existing [--choices json]|templates|new <path> [template]|compile|test|facts|review-bundle [base]" >&2; exit 2 ;;
+esac

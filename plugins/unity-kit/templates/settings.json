@@ -1,0 +1,38 @@
+{
+  "env": {
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet",
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "300000"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(unity-kit *)",
+      "PowerShell(unity-kit *)",
+      "Edit(docs/wiki/**)"
+    ],
+    "ask": [
+      "Edit(**/Packages/manifest.json)",
+      "Edit(**/ProjectSettings/**)",
+      "Write(**/ProjectSettings/**)",
+      "Bash(git push *)",
+      "PowerShell(git push *)"
+    ],
+    "deny": [
+      "Read(**/Library/**)",
+      "Read(**/Temp/**)",
+      "Read(**/Logs/**)",
+      "Read(**/obj/**)",
+      "Edit(**/Library/**)",
+      "Write(**/Library/**)",
+      "Edit(*.csproj)",
+      "Write(*.csproj)",
+      "Edit(*.sln)",
+      "Edit(*.slnx)",
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(*.keystore)",
+      "Read(*.jks)",
+      "Read(*.p12)",
+      "Read(*.pfx)"
+    ]
+  }
+}

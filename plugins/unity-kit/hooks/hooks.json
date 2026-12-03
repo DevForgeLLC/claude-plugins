@@ -1,0 +1,27 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear",
+        "hooks": [
+          { "type": "command", "shell": "bash", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/unity-kit\" session-start", "timeout": 30 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "shell": "bash", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/unity-kit\" gate", "timeout": 900 }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "(^|:)implementer$",
+        "hooks": [
+          { "type": "command", "shell": "bash", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/unity-kit\" gate", "timeout": 900 }
+        ]
+      }
+    ]
+  }
+}

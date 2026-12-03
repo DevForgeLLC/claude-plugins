@@ -88,6 +88,10 @@ static class Repo
 
     public static bool IsActive(string root) => File.Exists(MarkerFile(root));
 
+    // Unity regenerates its .csproj files and builds through the editor, so the kit does not support it (unity-kit does).
+    public static bool IsUnity(string root) =>
+        new[] { root }.Concat(Directory.EnumerateDirectories(root)).Any(d => File.Exists(Path.Combine(d, "ProjectSettings", "ProjectVersion.txt")));
+
     public static bool HasDotnet(string root) =>
         Directory.EnumerateFiles(root, "*.sln").Any() || Directory.EnumerateFiles(root, "*.slnx").Any() || Files(root, "*.csproj").Any();
 
@@ -561,7 +565,7 @@ static class Hooks
         var root = Repo.Root();
         if (!Repo.IsActive(root))
         {
-            if (Repo.HasDotnet(root))
+            if (Repo.HasDotnet(root) && !Repo.IsUnity(root))
             {
                 Console.WriteLine("This .NET repo isn't set up with dotnet-kit yet. At a natural point, suggest the user run /dotnet-kit:start (one question flow: evaluate the app, hand work to the chief of staff, or do a targeted task).");
             }
@@ -792,8 +796,7 @@ static class Setup
             ["root"] = root,
             ["isGitRepo"] = Directory.Exists(Path.Combine(root, ".git")) || File.Exists(Path.Combine(root, ".git")),
             ["hasDotnetCode"] = Repo.HasDotnet(root),
-            // Unity regenerates its .csproj files and builds through the editor, so the kit does not support it.
-            ["isUnity"] = Directory.Exists(Path.Combine(root, "Assets")) && Directory.Exists(Path.Combine(root, "ProjectSettings")),
+            ["isUnity"] = Repo.IsUnity(root),
             ["initialized"] = marker is not null,
             ["mode"] = marker?["mode"]?.DeepClone(),
             ["lastChoices"] = marker?["choices"]?.DeepClone(),

@@ -13,6 +13,7 @@ That command adds the catalog (named `devforge`) and installs `dotnet-kit` in on
 | Plugin | What it does |
 | --- | --- |
 | [dotnet-kit](plugins/dotnet-kit/README.md) | Simple, modern .NET with Claude Code: a `/dotnet-kit:start` menu, codebase evaluation with a project wiki, a chief-of-staff workflow, build-enforced architecture defaults, quality gates, and multi-axis review. |
+| [unity-kit](plugins/unity-kit/README.md) | Unity games with Claude Code: a `/unity-kit:start` menu, project evaluation with a wiki, a chief-of-staff workflow, batchmode compile and test gates, and multi-axis review. |
 
 ## Adding a plugin to this catalog
 

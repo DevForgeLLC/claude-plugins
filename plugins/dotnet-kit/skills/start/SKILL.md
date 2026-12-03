@@ -9,7 +9,7 @@ Get the user from "I opened the repo" to the right workflow with as few question
 ## 1. Read the state
 Run `dotnet-kit status`. Note: `isUnity`, `initialized`, `mode`, `lastChoices`, `hasDotnetCode`, `hasWiki`, `projects`, `latestSdk`.
 
-If `isUnity` is true, stop: tell the user dotnet-kit doesn't support Unity projects (Unity regenerates its .csproj files and builds through the editor), and don't run init or change anything.
+If `isUnity` is true, stop: tell the user dotnet-kit doesn't support Unity projects (Unity regenerates its .csproj files and builds through the editor), and don't run init or change anything. Point them to the `unity-kit` plugin (`claude plugin install unity-kit@devforge`).
 
 ## 2. Ask what we're doing
 One question. Mark the recommended option from the state:

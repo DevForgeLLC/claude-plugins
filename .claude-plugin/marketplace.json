@@ -8,6 +8,11 @@
       "name": "dotnet-kit",
       "source": "./plugins/dotnet-kit",
       "description": "Simple, modern .NET with Claude Code: /dotnet-kit:start to pick a workflow, evaluate an app, or hand work to a chief of staff."
+    },
+    {
+      "name": "unity-kit",
+      "source": "./plugins/unity-kit",
+      "description": "Unity game development with Claude Code: /unity-kit:start to create a game, evaluate a project, or hand work to a chief of staff, with batchmode compile and test gates."
     }
   ],
   "description": "DevForge Claude Code plugins."

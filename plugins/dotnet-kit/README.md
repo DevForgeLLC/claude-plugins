@@ -4,7 +4,7 @@ Part of the [DevForge plugin catalog](../../README.md). A Claude Code plugin for
 
 ## Setup (once per machine)
 
-Requires the .NET SDK (10 or later), git, and Claude Code. Unity projects are not supported.
+Requires the .NET SDK (10 or later), git, and Claude Code. Unity projects are not supported; use [unity-kit](../unity-kit/README.md).
 
 ```powershell
 claude plugin install dotnet-kit --marketplace DevForgeLLC/claude-plugins
