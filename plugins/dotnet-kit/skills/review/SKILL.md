@@ -22,7 +22,7 @@ Run `dotnet build` and `dotnet test`. If either fails, stop and send the failure
 - `dotnet-kit:security-reviewer`: always.
 - `dotnet-kit:standards-reviewer`: always. It checks structure first, from `structure.txt`.
 - `dotnet-kit:performance-reviewer`: when the diff touches data access (SQL, NoSQL, HTTP calls), loops over collections, async flows, caching, serialization, or request handling - or when `--full` is passed. Otherwise skip it and say so in the report.
-- `dotnet-kit:spec-reviewer`: when a spec exists (a path the user gave, an issue referenced in commits, or a matching file in `docs/specs/`). Pass the spec path.
+- `dotnet-kit:spec-reviewer`: when a spec exists (a path the user gave, an issue referenced in commits, or a matching file in the wiki's `specs/` folder). Pass the spec path.
 
 Brief each with just: "Review the change in `.claude/.state/review/`." plus the spec path for `spec-reviewer`. Their own instructions cover the rest.
 

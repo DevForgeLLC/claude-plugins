@@ -21,8 +21,7 @@
       "PowerShell(dotnet --info)",
       "Bash(dotnet-kit *)",
       "PowerShell(dotnet-kit *)",
-      "Edit(docs/wiki/**)",
-      "Edit(docs/specs/**)"
+      "Edit(docs/wiki/**)"
     ],
     "ask": [
       "Bash(dotnet new *)",

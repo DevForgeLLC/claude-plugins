@@ -20,7 +20,7 @@ Inputs: `.claude/.state/review/diff.patch`, `files.txt`, `structure.txt` (measur
 5. Outdated .NET idioms where a modern one is clearly simpler (e.g. manual null checks vs `ArgumentNullException.ThrowIfNull`, `DateTime.Now` vs `TimeProvider`, hand-written regex objects vs `[GeneratedRegex]`).
 
 ## Existing apps
-If `.claude/dotnet-kit.json` says `"mode": "existing"`, the app's own conventions (`CODING_STANDARDS.md`, `docs/wiki/conventions.md`) are the standard. Don't flag existing kit-default deviations (EF Core, controllers, layers) as findings; only flag a change that introduces a *new* deviation or breaks the app's own conventions.
+If `.claude/dotnet-kit.json` says `"mode": "existing"`, the app's own conventions (`CODING_STANDARDS.md`, the wiki's `system/conventions.md`) are the standard. Don't flag existing kit-default deviations (EF Core, controllers, layers) as findings; only flag a change that introduces a *new* deviation or breaks the app's own conventions.
 
 ## Rules
 - Skip anything the compiler, analyzers, or formatter already enforce; the build gate catches those.

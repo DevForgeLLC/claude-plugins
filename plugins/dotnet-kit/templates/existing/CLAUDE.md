@@ -2,7 +2,7 @@
 
 <!-- dotnet-kit -->
 ## How we build (dotnet-kit, existing app)
-This app keeps its own conventions. They're documented in `docs/wiki/conventions.md` and `CODING_STANDARDS.md` (written by `/dotnet-kit:evaluate`). Where they differ from the kit's defaults, `docs/wiki/recommendations.md` lists the deviations; don't change them unless asked.
+This app keeps its own conventions. They're documented in `docs/wiki/system/conventions.md` and `CODING_STANDARDS.md` (written by `/dotnet-kit:evaluate`). Where they differ from the kit's defaults, the latest evaluation in `docs/wiki/findings/` lists the deviations; don't change them unless asked.
 
 ### Commands
 - `dotnet build`, `dotnet test` (use `--filter` while iterating), `dotnet format`. Output is condensed automatically; full log in `.claude/.state/last-dotnet.log` (grep it).

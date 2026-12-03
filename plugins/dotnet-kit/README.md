@@ -33,6 +33,10 @@ In a .NET repo that isn't set up, or has no wiki, a new session suggests `/dotne
 
 Other commands: `/dotnet-kit:evaluate [quick|standard|deep]`, `/dotnet-kit:review [base] [--full]`, `/dotnet-kit:upgrade`, `/dotnet-kit:chief-of-staff`.
 
+## The project wiki
+
+Every workflow keeps the project's memory in `docs/wiki/` (or an existing wiki, following its conventions): `system/`, `decisions/`, `specs/`, `environment/`, `findings/`, `operations/`, `preferences/`, and `sources/` (your own instructions, verbatim). Every claim is dated and code claims cite a commit; history is superseded, never rewritten. The full standard is in [skills/chief-of-staff/WIKI.md](skills/chief-of-staff/WIKI.md).
+
 ## What it enforces
 
 | | New apps | Existing apps |

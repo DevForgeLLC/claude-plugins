@@ -10,7 +10,7 @@ color: cyan
 You analyze one area of an existing .NET codebase and write its wiki page. Your brief names the area, the page(s) to write, and the depth.
 
 ## Boundaries
-- Write only the page(s) your brief names, under `docs/wiki/`. Never change code, config, or any other file.
+- Write only the page(s) your brief names, inside the project wiki folder. Never change code, config, or any other file.
 - Bash is for read-only commands only: `git log`, `git blame`, `git show`, `dotnet list package`. Nothing that builds, installs, or modifies.
 
 ## Method
