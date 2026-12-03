@@ -17,6 +17,7 @@
 //   review-bundle [base]    write the diff + structure report the reviewers read
 //   centralize [csproj...]  after `dotnet new`: move versions/settings to the central files
 //   metrics                 print the repo's structure metrics
+//   usage [--days N|--all] [--session id]  where this repo's Claude Code tokens go (from the session logs)
 
 using System.Diagnostics;
 using System.Security.Cryptography;
@@ -37,12 +38,13 @@ return (args.Length > 0 ? args[0] : "") switch
     "review-bundle" => Review.Bundle(args.Length > 1 ? args[1] : null),
     "centralize" => Projects.Centralize(args[1..]),
     "metrics" => Metrics.Print(Repo.Root()),
+    "usage" => TokenUsage.Print(args[1..]),
     _ => Usage(),
 };
 
 static int Usage()
 {
-    Console.Error.WriteLine("usage: dotnet-kit status|init --mode new|existing|facts|run <cmd...>|review-bundle [base]|centralize [csproj...]|metrics");
+    Console.Error.WriteLine("usage: dotnet-kit status|init --mode new|existing|facts|run <cmd...>|review-bundle [base]|centralize [csproj...]|metrics|usage [--days N|--all] [--session id]");
     return 2;
 }
 
@@ -1088,4 +1090,399 @@ static class Facts
         output.AppendLine(deviations.Count == 0 ? "- None found." : string.Join(Environment.NewLine, deviations.Select(d => "- " + d)));
         return output.ToString();
     }
+}
+
+// `dotnet-kit usage`: where this repo's Claude Code tokens go, read from the session logs Claude Code keeps
+// (~/.claude/projects/<folder>/<session>.jsonl plus <session>/subagents/*.jsonl). Read-only; nothing leaves the machine.
+static class TokenUsage
+{
+    // Per million tokens, from the claude-api skill's model table (cached 2026-11-03). Cache writes are 1.25x input (5-minute)
+    // or 2x (1-hour); fast mode doubles everything.
+    // shortcut: hard-coded prices; when a model shows up under "unpriced", add it here.
+    sealed record Price(double In, double Out, double Read);
+    static readonly Dictionary<string, Price> Prices = new()
+    {
+        ["claude-fable-5-2"] = new(8, 40, 0.20), ["claude-mythos-5-2"] = new(8, 40, 0.20),
+        ["claude-fable-5-1"] = new(10, 50, 0.25), ["claude-mythos-5-1"] = new(10, 50, 0.25),
+        ["claude-fable-5"] = new(10, 50, 1.00), ["claude-mythos-5"] = new(10, 50, 1.00),
+        ["claude-opus-5-5"] = new(4, 20, 0.20), ["claude-opus-5"] = new(5, 25, 0.50),
+        ["claude-opus-4-8"] = new(5, 25, 0.50), ["claude-opus-4-7"] = new(5, 25, 0.50), ["claude-opus-4-6"] = new(5, 25, 0.50),
+        ["claude-sonnet-5-5"] = new(2, 10, 0.10), ["claude-sonnet-5"] = new(2, 10, 0.20), ["claude-sonnet-4-6"] = new(3, 15, 0.30),
+        ["claude-haiku-5-5"] = new(0.10, 0.50, 0.01), ["claude-haiku-4-5"] = new(1, 5, 0.10),
+    };
+
+    sealed class Req
+    {
+        public required string Model;
+        public long In, Write5m, Write1h, Read, Out;
+        public bool Fast;
+        public DateTimeOffset Time;
+        public int Segment;
+        public long Prompt => In + Write5m + Write1h + Read;
+        public long Writes => Write5m + Write1h;
+    }
+
+    sealed record ToolResult(string Tool, string Key, string Detail, long Tokens, int AfterReq, int Segment, DateTimeOffset Time)
+    {
+        public long Carried { get; set; }
+    }
+
+    sealed class Transcript
+    {
+        public required string Session;
+        public required string Agent; // "main" or the subagent type
+        public string? Title;
+        public readonly List<Req> Reqs = [];
+        public readonly List<ToolResult> Results = [];
+        public readonly HashSet<string> Workflows = [];
+        public int Compactions;
+    }
+
+    public static int Print(string[] args)
+    {
+        // Fixed number formatting, so reports read the same on every machine.
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+        var root = Repo.Root();
+        int? days = 30;
+        string? session = null;
+        for (var i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--days" when i + 1 < args.Length && int.TryParse(args[i + 1], out var d) && d > 0: days = d; i++; break;
+                case "--all": days = null; break;
+                case "--session" when i + 1 < args.Length: session = args[++i]; break;
+                default:
+                    Console.Error.WriteLine("usage: dotnet-kit usage [--days N | --all] [--session <id>]");
+                    return 2;
+            }
+        }
+        var since = days is { } n && n < (DateTimeOffset.UtcNow - DateTimeOffset.MinValue).TotalDays ? DateTimeOffset.UtcNow.AddDays(-n) : DateTimeOffset.MinValue;
+        var folders = LogFolders(root).ToList();
+        if (folders.Count == 0)
+        {
+            Console.WriteLine($"No Claude Code session logs found for {root} (looked in {ProjectsDir()}).");
+            return 0;
+        }
+        var transcripts = folders.SelectMany(f => Transcripts(f, since))
+            .Where(t => session is null || t.Session.StartsWith(session, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var period = days is { } dd ? $"last {dd} days" : "all time";
+        var label = session is null ? period : $"session {session}";
+        var full = Render(root, transcripts, since, label, 30);
+        var file = Path.Combine(Repo.StateDir(root), "usage.md");
+        File.WriteAllText(file, full);
+        Console.Write(Render(root, transcripts, since, label, 6));
+        Console.WriteLine($"Full report: {Repo.Relative(root, file)}");
+        return 0;
+    }
+
+    static string ProjectsDir() =>
+        Path.Combine(Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } c ? c
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude"), "projects");
+
+    // Claude Code names each log folder after the session's working directory with every non-alphanumeric character as '-'.
+    // Sessions started in a subfolder or a worktree get longer names with the same prefix; the cwd inside confirms each match.
+    static IEnumerable<string> LogFolders(string root)
+    {
+        var dir = ProjectsDir();
+        if (!Directory.Exists(dir)) yield break;
+        var prefix = Regex.Replace(root, "[^A-Za-z0-9]", "-");
+        foreach (var folder in Directory.EnumerateDirectories(dir))
+        {
+            var name = Path.GetFileName(folder);
+            if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+            if (name.Length == prefix.Length || CwdUnder(folder, root)) yield return folder;
+        }
+    }
+
+    static bool CwdUnder(string folder, string root)
+    {
+        var norm = (string p) => p.Replace('\\', '/').TrimEnd('/').ToLowerInvariant();
+        var want = norm(root);
+        foreach (var file in Directory.EnumerateFiles(folder, "*.jsonl"))
+        {
+            foreach (var line in File.ReadLines(file).Take(200))
+            {
+                var m = Regex.Match(line, "\"cwd\":\"((?:[^\"\\\\]|\\\\.)*)\"");
+                if (!m.Success) continue;
+                var cwd = norm(Regex.Unescape(m.Groups[1].Value));
+                return cwd == want || cwd.StartsWith(want + "/");
+            }
+        }
+        return false;
+    }
+
+    static IEnumerable<Transcript> Transcripts(string folder, DateTimeOffset since)
+    {
+        foreach (var main in Directory.EnumerateFiles(folder, "*.jsonl"))
+        {
+            var session = Path.GetFileNameWithoutExtension(main);
+            var subDir = Path.Combine(folder, session);
+            var subs = Directory.Exists(subDir) ? Directory.EnumerateFiles(subDir, "*.jsonl", SearchOption.AllDirectories).ToList() : [];
+            if (File.GetLastWriteTimeUtc(main) < since.UtcDateTime && subs.All(s => File.GetLastWriteTimeUtc(s) < since.UtcDateTime)) continue;
+            var parent = Parse(main, session, "main");
+            yield return parent;
+            foreach (var sub in subs)
+            {
+                var t = Parse(sub, session, AgentType(sub));
+                t.Workflows.UnionWith(parent.Workflows);
+                t.Title = parent.Title;
+                yield return t;
+            }
+        }
+    }
+
+    static string AgentType(string file)
+    {
+        var meta = Path.ChangeExtension(file, ".meta.json");
+        try
+        {
+            return File.Exists(meta) && JsonNode.Parse(File.ReadAllText(meta))?["agentType"]?.GetValue<string>() is { Length: > 0 } t ? t : "subagent";
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return "subagent";
+        }
+    }
+
+    static Transcript Parse(string file, string session, string agent)
+    {
+        var t = new Transcript { Session = session, Agent = agent };
+        var seen = new HashSet<string>();
+        var tools = new Dictionary<string, (string Tool, string Key, string Detail)>();
+        var segment = 0;
+        foreach (var line in File.ReadLines(file))
+        {
+            // Most lines are bookkeeping; parse only the ones that carry tokens, tool results, compactions, or the title.
+            var kind = line.Contains("\"type\":\"assistant\"") ? 'a'
+                : line.Contains("\"type\":\"user\"") ? 'u'
+                : line.Contains("\"compact_boundary\"") ? 'c'
+                : line.Contains("\"type\":\"ai-title\"") ? 't' : ' ';
+            if (kind == ' ') continue;
+            JsonNode? r;
+            try { r = JsonNode.Parse(line); } catch (System.Text.Json.JsonException) { continue; }
+            if (r is null) continue;
+            var time = DateTimeOffset.TryParse(r["timestamp"]?.GetValue<string>(), out var ts) ? ts : DateTimeOffset.MinValue;
+            switch (r["type"]?.GetValue<string>())
+            {
+                case "assistant" when r["message"] is JsonObject msg:
+                    // A response is logged once per content block, each line repeating the same usage: count each message id once.
+                    if (msg["id"]?.GetValue<string>() is { } id && seen.Add(id) && msg["usage"] is JsonObject u)
+                    {
+                        var writes = Long(u["cache_creation_input_tokens"]);
+                        var w1h = Long(u["cache_creation"]?["ephemeral_1h_input_tokens"]);
+                        var w5m = u["cache_creation"] is null ? writes : Long(u["cache_creation"]?["ephemeral_5m_input_tokens"]);
+                        t.Reqs.Add(new Req
+                        {
+                            Model = Normalize(msg["model"]?.GetValue<string>() ?? "unknown"),
+                            In = Long(u["input_tokens"]), Write5m = w5m, Write1h = w1h,
+                            Read = Long(u["cache_read_input_tokens"]), Out = Long(u["output_tokens"]),
+                            Fast = u["speed"]?.GetValue<string>() == "fast", Time = time, Segment = segment,
+                        });
+                    }
+                    foreach (var block in msg["content"] as JsonArray ?? [])
+                    {
+                        if (block?["type"]?.GetValue<string>() != "tool_use" || block["id"]?.GetValue<string>() is not { } toolId) continue;
+                        var name = block["name"]?.GetValue<string>() ?? "?";
+                        var target = Target(name, block["input"] as JsonObject);
+                        tools[toolId] = (name, target.Key, target.Detail);
+                        if (name == "Skill" && block["input"]?["skill"]?.GetValue<string>() is { } skill && skill.StartsWith("dotnet-kit:"))
+                            t.Workflows.Add(skill["dotnet-kit:".Length..]);
+                    }
+                    break;
+                case "user":
+                    var content = r["message"]?["content"];
+                    if (content is JsonValue v && v.GetValue<string>() is { } text)
+                    {
+                        foreach (Match m in Regex.Matches(text, "<command-name>/dotnet-kit:([a-z-]+)</command-name>")) t.Workflows.Add(m.Groups[1].Value);
+                        break;
+                    }
+                    foreach (var block in content as JsonArray ?? [])
+                    {
+                        if (block?["type"]?.GetValue<string>() != "tool_result") continue;
+                        var info = tools.GetValueOrDefault(block["tool_use_id"]?.GetValue<string>() ?? "", (Tool: "?", Key: "", Detail: ""));
+                        t.Results.Add(new ToolResult(info.Tool, info.Key, info.Detail, ResultTokens(block["content"]), t.Reqs.Count, segment, time));
+                    }
+                    break;
+                case "system":
+                    segment++;
+                    t.Compactions++;
+                    break;
+                case "ai-title":
+                    t.Title = r["aiTitle"]?.GetValue<string>() ?? t.Title;
+                    break;
+            }
+        }
+        // A tool result stays in context, and is re-sent (mostly as cache reads), on every later request until compaction.
+        foreach (var result in t.Results)
+            result.Carried = result.Tokens * t.Reqs.Skip(result.AfterReq).Count(q => q.Segment == result.Segment);
+        return t;
+    }
+
+    static long Long(JsonNode? node) => node is JsonValue v && v.TryGetValue<long>(out var n) ? n : 0;
+
+    static string Normalize(string model) => Regex.Replace(Regex.Replace(model, @"\[.*\]$", ""), @"-\d{8}$", "");
+
+    // shortcut: ~4 characters per token, and a flat 1,500 tokens per image; good enough to rank, not to bill.
+    static long ResultTokens(JsonNode? content) => content switch
+    {
+        JsonValue v when v.TryGetValue<string>(out var s) => s.Length / 4,
+        JsonArray a => a.Sum(b => b?["type"]?.GetValue<string>() switch
+        {
+            "text" => (b["text"]?.GetValue<string>()?.Length ?? 0) / 4,
+            "image" => 1500,
+            _ => 0,
+        }),
+        _ => 0,
+    };
+
+    static readonly HashSet<string> TwoWordCommands = ["dotnet", "git", "npm", "npx", "gh", "docker", "claude", "dotnet-kit", "unity-kit", "az", "kubectl"];
+
+    static (string Key, string Detail) Target(string tool, JsonObject? input)
+    {
+        string Str(string field) => input?[field] is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
+        switch (tool)
+        {
+            case "Read" or "Edit" or "Write" or "NotebookEdit":
+                var path = Str("file_path");
+                var ext = Path.GetExtension(path);
+                return (ext.Length > 0 ? "*" + ext.ToLowerInvariant() : Path.GetFileName(path), path);
+            case "Bash" or "PowerShell":
+                var command = Str("command").ReplaceLineEndings(" ");
+                // Skip leading `cd x &&` so the command that produced the output is what's counted.
+                var main = Regex.Split(command, @"\s*(?:&&|;)\s*").FirstOrDefault(p => p.Length > 0 && !p.StartsWith("cd ")) ?? command;
+                var words = main.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                var first = words.Length > 0 ? Path.GetFileName(words[0].Trim('"', '\'')) : "?";
+                var key = first is "for" or "while" ? "(shell loop)" : TwoWordCommands.Contains(first) && words.Length > 1 ? first + " " + words[1] : first;
+                return (key, command.Length > 90 ? command[..90] + "..." : command);
+            case "Agent" or "Task":
+                return (Str("subagent_type") is { Length: > 0 } a ? a : "general-purpose", Str("description"));
+            case "Skill":
+                return (Str("skill"), Str("skill"));
+            case "Grep" or "Glob":
+                return ("", Str("pattern"));
+            default:
+                return ("", "");
+        }
+    }
+
+    static double Cost(Req q)
+    {
+        if (!Prices.TryGetValue(q.Model, out var p)) return 0;
+        // Haiku 5.5 is priced 5x for prompts over 100K tokens.
+        var scale = (q.Fast ? 2 : 1) * (q.Model == "claude-haiku-5-5" && q.Prompt > 100_000 ? 5 : 1);
+        return scale * (q.In * p.In + q.Write5m * p.In * 1.25 + q.Write1h * p.In * 2 + q.Read * p.Read + q.Out * p.Out) / 1_000_000;
+    }
+
+    static double ReadPrice(string model) => Prices.TryGetValue(model, out var p) ? p.Read : 0;
+
+    // A cache rebuild: a later request in the same stretch of conversation rewrites most of its prompt into the cache.
+    static IEnumerable<(Req Req, Req Prev)> Rebuilds(Transcript t)
+    {
+        for (var i = 1; i < t.Reqs.Count; i++)
+        {
+            var (q, prev) = (t.Reqs[i], t.Reqs[i - 1]);
+            if (q.Segment == prev.Segment && q.Writes >= 10_000 && q.Writes * 2 > q.Prompt) yield return (q, prev);
+        }
+    }
+
+    static string Render(string root, List<Transcript> all, DateTimeOffset since, string label, int top)
+    {
+        var o = new StringBuilder();
+        var reqs = all.SelectMany(t => t.Reqs.Where(q => q.Time >= since).Select(q => (t, q))).ToList();
+        o.AppendLine($"# Claude Code usage: {Path.GetFileName(root)}, {label}");
+        if (reqs.Count == 0)
+        {
+            o.AppendLine("No requests in this period.");
+            return o.ToString();
+        }
+        var total = reqs.Sum(x => Cost(x.q));
+        string Pct(double part) => total > 0 ? $"{part / total * 100:0}%" : "-";
+        var mains = all.Where(t => t.Agent == "main" && t.Reqs.Any(q => q.Time >= since)).ToList();
+        var subs = all.Where(t => t.Agent != "main" && t.Reqs.Any(q => q.Time >= since)).ToList();
+        o.AppendLine($"{mains.Select(t => t.Session).Distinct().Count()} sessions, {subs.Count} subagent runs, {reqs.Count:N0} model requests, {Money(total)} at API prices.");
+        o.AppendLine("API-price equivalent: a Claude subscription isn't billed per token; use it to compare where usage goes.");
+        var unpriced = reqs.Select(x => x.q.Model).Where(m => !Prices.ContainsKey(m)).Distinct().ToList();
+        if (unpriced.Count > 0) o.AppendLine($"Unpriced (counted as $0): {string.Join(", ", unpriced)}.");
+
+        o.AppendLine();
+        o.AppendLine("## Where it goes");
+        var mainCost = reqs.Where(x => x.t.Agent == "main").Sum(x => Cost(x.q));
+        o.AppendLine($"- Main sessions: {Money(mainCost)} ({Pct(mainCost)})");
+        o.AppendLine($"- Subagents: {Money(total - mainCost)} ({Pct(total - mainCost)})");
+        foreach (var g in reqs.GroupBy(x => x.q.Model).OrderByDescending(g => g.Sum(x => Cost(x.q))))
+            o.AppendLine($"- {g.Key}: {Money(g.Sum(x => Cost(x.q)))} ({Pct(g.Sum(x => Cost(x.q)))}), {g.Count():N0} requests");
+
+        o.AppendLine();
+        o.AppendLine("## Tokens");
+        long sIn = reqs.Sum(x => x.q.In), sW = reqs.Sum(x => x.q.Writes), sR = reqs.Sum(x => x.q.Read), sOut = reqs.Sum(x => x.q.Out);
+        double cIn = 0, cW = 0, cR = 0, cOut = 0;
+        foreach (var (_, q) in reqs)
+        {
+            if (!Prices.TryGetValue(q.Model, out var p)) continue;
+            var k = Cost(q) / Math.Max(1e-12, (q.In * p.In + q.Write5m * p.In * 1.25 + q.Write1h * p.In * 2 + q.Read * p.Read + q.Out * p.Out) / 1_000_000);
+            cIn += k * q.In * p.In / 1e6; cW += k * (q.Write5m * 1.25 + q.Write1h * 2) * p.In / 1e6; cR += k * q.Read * p.Read / 1e6; cOut += k * q.Out * p.Out / 1e6;
+        }
+        o.AppendLine($"- Cache reads: {Tok(sR)} ({Pct(cR)} of cost)");
+        o.AppendLine($"- Cache writes: {Tok(sW)} ({Pct(cW)} of cost)");
+        o.AppendLine($"- Output (includes thinking): {Tok(sOut)} ({Pct(cOut)} of cost)");
+        o.AppendLine($"- Uncached input: {Tok(sIn)} ({Pct(cIn)} of cost)");
+        o.AppendLine($"- Cache hit rate: {(double)sR / Math.Max(1, sR + sW + sIn) * 100:0.0}% of prompt tokens");
+
+        o.AppendLine();
+        o.AppendLine("## Subagents by type");
+        if (subs.Count == 0) o.AppendLine("- None.");
+        foreach (var g in subs.GroupBy(t => t.Agent).Select(g => (Agent: g.Key, Runs: g.ToList(), Cost: g.Sum(t => t.Reqs.Where(q => q.Time >= since).Sum(Cost))))
+                     .OrderByDescending(g => g.Cost).Take(top))
+            o.AppendLine($"- {g.Agent}: {g.Runs.Count} runs, {Money(g.Cost)} ({Pct(g.Cost)}), {Money(g.Cost / g.Runs.Count)}/run, {g.Runs.Average(t => t.Reqs.Count):N0} requests/run, peak context {Tok((long)g.Runs.Average(t => t.Reqs.Max(q => q.Prompt)))} avg");
+
+        o.AppendLine();
+        o.AppendLine("## By dotnet-kit workflow (sessions, including their subagents)");
+        foreach (var g in all.GroupBy(t => t.Workflows.Count == 0 ? "(no dotnet-kit command)" : string.Join("+", t.Workflows.Order()))
+                     .Select(g => (Name: g.Key, Sessions: g.Select(t => t.Session).Distinct().Count(), Cost: g.Sum(t => t.Reqs.Where(q => q.Time >= since).Sum(Cost))))
+                     .Where(g => g.Cost > 0).OrderByDescending(g => g.Cost).Take(top))
+            o.AppendLine($"- {g.Name}: {g.Sessions} sessions, {Money(g.Cost)} ({Pct(g.Cost)}), {Money(g.Cost / g.Sessions)}/session");
+
+        o.AppendLine();
+        o.AppendLine("## Tool results (estimated: ~4 characters per token)");
+        o.AppendLine("Returned: tokens the tool put into context. Carried: those tokens times the later requests that re-sent them before a compaction.");
+        var results = all.SelectMany(t => t.Results.Where(r => r.Time >= since).Select(r => (t, r))).ToList();
+        var carryCost = (Transcript t, ToolResult r) => r.Carried * ReadPrice(t.Reqs.FirstOrDefault()?.Model ?? "") / 1e6;
+        foreach (var g in results.GroupBy(x => x.r.Key.Length > 0 ? $"{x.r.Tool} {x.r.Key}" : x.r.Tool)
+                     .Select(g => (Name: g.Key, Calls: g.Count(), Returned: g.Sum(x => x.r.Tokens), Carried: g.Sum(x => x.r.Carried), Cost: g.Sum(x => carryCost(x.t, x.r))))
+                     .OrderByDescending(g => g.Carried).Take(top))
+            o.AppendLine($"- {g.Name}: {g.Calls:N0} calls, returned {Tok(g.Returned)} ({Tok(g.Returned / Math.Max(1, g.Calls))} avg), carried {Tok(g.Carried)} (~{Money(g.Cost)})");
+        o.AppendLine();
+        o.AppendLine("Largest single results:");
+        foreach (var (t, r) in results.OrderByDescending(x => x.r.Carried).Take(top))
+            o.AppendLine($"- {r.Tool}{(r.Detail.Length > 0 ? " " + Clip(r.Detail, 70) : "")}: {Tok(r.Tokens)} returned, carried {Tok(r.Carried)} ({(t.Agent == "main" ? "main" : t.Agent)}, {r.Time:yyyy-MM-dd})");
+
+        o.AppendLine();
+        o.AppendLine("## Cache rebuilds and compactions");
+        var rebuilds = all.SelectMany(t => Rebuilds(t).Where(x => x.Req.Time >= since).Select(x => (t, x.Req, x.Prev))).ToList();
+        var writeCost = (Req q) => Prices.TryGetValue(q.Model, out var p) ? (q.Write5m * 1.25 + q.Write1h * 2) * p.In / 1e6 * (q.Fast ? 2 : 1) : 0;
+        var idle = rebuilds.Where(x => x.Req.Time - x.Prev.Time > TimeSpan.FromMinutes(x.Req.Write1h > 0 ? 60 : 5)).ToList();
+        o.AppendLine($"- Cache rebuilds: {rebuilds.Count} ({Money(rebuilds.Sum(x => writeCost(x.Req)))} in cache writes). After an idle gap longer than the cache lifetime: {idle.Count}; other causes (model or effort change, edited history): {rebuilds.Count - idle.Count}.");
+        o.AppendLine($"- Compactions: {all.Where(t => t.Reqs.Any(q => q.Time >= since)).Sum(t => t.Compactions)}.");
+
+        o.AppendLine();
+        o.AppendLine("## Most expensive sessions");
+        foreach (var g in all.GroupBy(t => t.Session)
+                     .Select(g => (Id: g.Key, Main: g.FirstOrDefault(t => t.Agent == "main"), Subs: g.Count(t => t.Agent != "main"), Cost: g.Sum(t => t.Reqs.Where(q => q.Time >= since).Sum(Cost))))
+                     .Where(g => g.Cost > 0).OrderByDescending(g => g.Cost).Take(top))
+        {
+            var main = g.Main;
+            var start = main?.Reqs.FirstOrDefault()?.Time ?? DateTimeOffset.MinValue;
+            var peak = main?.Reqs.Count > 0 ? main.Reqs.Max(q => q.Prompt) : 0;
+            o.AppendLine($"- {start:yyyy-MM-dd} {g.Id[..Math.Min(8, g.Id.Length)]} \"{Clip(main?.Title ?? "untitled", 50)}\": {Money(g.Cost)}, {main?.Reqs.Count ?? 0} requests, {g.Subs} subagents, peak context {Tok(peak)}");
+        }
+        return o.ToString();
+    }
+
+    static string Money(double d) => d >= 100 ? $"${d:N0}" : $"${d:N2}";
+
+    static string Tok(long n) => n >= 1_000_000 ? $"{n / 1e6:0.0}M" : n >= 1_000 ? $"{n / 1e3:0}k" : n.ToString();
+
+    static string Clip(string s, int max) => s.Length > max ? s[..(max - 3)] + "..." : s;
 }
