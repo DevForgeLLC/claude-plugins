@@ -141,11 +141,28 @@ static class Repo
         var projects = Files(root, "*.csproj").Take(2).ToList();
         return projects.Count == 1 ? projects[0] : null;
     }
+
+    // What `dotnet test` should run: each test project in the build target, never the solution itself, because
+    // `dotnet test` on a solution holding a multi-head app (Uno, MAUI) fails with "multiple devices are available".
+    // Falls back to the build target when no test project is recognized, so tests are never skipped silently.
+    public static List<string> TestTargets(string root, string target)
+    {
+        var solution = target.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) ? null : File.ReadAllText(target);
+        var tests = Files(root, "*.csproj")
+            .Where(p => IsTestProject(File.ReadAllText(p)))
+            .Where(p => solution is null || solution.Contains(Relative(root, p), StringComparison.OrdinalIgnoreCase)
+                || solution.Contains(Relative(root, p).Replace('/', '\\'), StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        return tests.Count > 0 ? tests : [target];
+    }
+
+    public static bool IsTestProject(string csproj) =>
+        Regex.IsMatch(csproj, @"<IsTestProject>true|<PackageReference\s+Include=""(Microsoft\.NET\.Test\.Sdk|xunit|NUnit|MSTest|TUnit)|Sdk=""MSTest\.Sdk", RegexOptions.IgnoreCase);
 }
 
 static class Proc
 {
-    public static (int Code, string Output) Run(string file, IEnumerable<string> arguments, string cwd, int timeoutMs = 600_000)
+    public static (int Code, string Output) Run(string file, IEnumerable<string> arguments, string cwd, int timeoutMs = 600_000, bool stderr = true)
     {
         var info = new ProcessStartInfo(file)
         {
@@ -164,8 +181,9 @@ static class Proc
         var output = new StringBuilder();
         var sync = new object();
         using var process = new Process { StartInfo = info };
-        process.OutputDataReceived += (_, e) => { if (e.Data is not null) { lock (sync) { output.AppendLine(e.Data); } } };
-        process.ErrorDataReceived += (_, e) => { if (e.Data is not null) { lock (sync) { output.AppendLine(e.Data); } } };
+        // '\n', not AppendLine: on Windows AppendLine adds "\r\n", and callers that split on '\n' kept a '\r' in each git path.
+        process.OutputDataReceived += (_, e) => { if (e.Data is not null) { lock (sync) { output.Append(e.Data).Append('\n'); } } };
+        process.ErrorDataReceived += (_, e) => { if (e.Data is not null && stderr) { lock (sync) { output.Append(e.Data).Append('\n'); } } };
         try
         {
             process.Start();
@@ -187,7 +205,8 @@ static class Proc
 
     public static string Git(string cwd, params string[] arguments)
     {
-        var (code, output) = Run("git", arguments, cwd, 60_000);
+        // stdout only: git's stderr warnings (e.g. "LF will be replaced by CRLF") would land in file lists and diffs.
+        var (code, output) = Run("git", arguments, cwd, 60_000, stderr: false);
         return code == 0 ? output : "";
     }
 }
@@ -527,7 +546,10 @@ static class Hooks
         var report = Check(root, ["build", target, "--nologo"]);
         if (report is null && !Settings.Off("CLAUDE_GATE_TESTS"))
         {
-            report = Check(root, ["test", target, "--no-build", "--nologo"]);
+            foreach (var project in Repo.TestTargets(root, target))
+            {
+                report ??= Check(root, ["test", project, "--no-build", "--nologo"]);
+            }
         }
 
         if (report is null)
@@ -1027,8 +1049,7 @@ static class Facts
                 var version = m.Groups[2].Success ? m.Groups[2].Value : central.GetValueOrDefault(m.Groups[1].Value, "?");
                 return $"{m.Groups[1].Value} {version}";
             }).ToList();
-            var isTest = Regex.IsMatch(text, @"<IsTestProject>true", RegexOptions.IgnoreCase)
-                || packages.Any(p => Regex.IsMatch(p, @"^(Microsoft\.NET\.Test\.Sdk|xunit|NUnit|MSTest|TUnit)", RegexOptions.IgnoreCase));
+            var isTest = Repo.IsTestProject(text);
             var sdk = Regex.Match(text, @"<Project\s+Sdk=""([^""]+)""").Groups[1].Value;
             var kind = isTest ? "test" : sdk.Contains("Web", StringComparison.Ordinal) ? "web" : Regex.IsMatch(text, @"<OutputType>(Win)?Exe", RegexOptions.IgnoreCase) ? "app" : "library";
             if (!isTest)
@@ -1056,7 +1077,8 @@ static class Facts
             output.AppendLine($"Build: {(code == 0 ? "succeeded" : "FAILED")}, {Regex.Matches(log, @": warning [A-Z]+\d+").Select(m => m.Value).Count()} warning lines, {Regex.Matches(log, @": error [A-Z]+\d+").Count} error lines.");
             if (code == 0)
             {
-                var (testCode, testLog) = Proc.Run("dotnet", ["test", target, "--no-build", "--nologo"], root);
+                var runs = Repo.TestTargets(root, target).Select(p => Proc.Run("dotnet", ["test", p, "--no-build", "--nologo"], root)).ToList();
+                var (testCode, testLog) = (runs.Max(r => r.Code), string.Concat(runs.Select(r => r.Output)));
                 var summary = testLog.Replace("\r", "").Split('\n').Select(l => l.Trim()).Where(l => Regex.IsMatch(l, @"^(Passed!|Failed!)|Test summary:|Total tests:")).Distinct().ToList();
                 output.AppendLine($"Tests: {(testCode == 0 ? "passing" : "FAILING")}{(summary.Count > 0 ? " - " + string.Join(" | ", summary) : "")}");
             }
