@@ -65,7 +65,7 @@ Keep each subagent small, because its whole context is re-sent on every call it 
 5. **Review**: read `${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md` and follow it for the change.
 6. **Fix**: send Critical and High findings, plus any Medium the user agrees to, to one fresh `dotnet-kit:implementer`. Re-run only the reviewer whose findings were fixed, on the new diff.
 7. **Report** to the user. Commit only if the user has said commits are OK for this repo (ask once, record the answer in `preferences/`).
-8. **Reset**: once the wiki holds what this task taught, tell the user it's a good moment for `/clear`. Long chief sessions are the most expensive thing in this setup; the wiki is what makes clearing safe.
+8. **Reset**: once the wiki holds what this task taught, tell the user it's a good moment for `/clear`, then "continue": the kit brings this role back after a clear. Long chief sessions are the most expensive thing in this setup; the wiki is what makes clearing safe.
 
 **Large chunks of work** (several days, or more than about 10 files of change): first write a short spec to the wiki's `specs/<yyyy-mm-dd>-<name>.md` (problem, behavior, the agreed shape, out of scope, acceptance checks) with the user, and get their approval. Then split it into tasks small enough for one implementer each, and run the loop per task. Pass the spec path to the `spec-reviewer` during review.
 

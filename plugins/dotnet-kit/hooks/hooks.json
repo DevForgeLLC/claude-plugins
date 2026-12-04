@@ -2,7 +2,7 @@
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "startup|clear",
+        "matcher": "startup|clear|compact|resume",
         "hooks": [
           { "type": "command", "command": "dotnet", "args": ["run", "--file", "${CLAUDE_PLUGIN_ROOT}/kit/kit.cs", "--", "session-start"], "timeout": 90 }
         ]

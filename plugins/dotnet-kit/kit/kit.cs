@@ -604,6 +604,12 @@ static class Hooks
         {
             Console.WriteLine("This repo has no project wiki yet (docs/wiki/index.md). At a natural point, suggest /dotnet-kit:start, which can evaluate the codebase and build the wiki.");
         }
+        // The chief's instructions arrive only through /dotnet-kit:start, so /clear and compaction would drop the role.
+        var workflow = (JsonNode.Parse(File.ReadAllText(Repo.MarkerFile(root)))?["choices"]?["workflow"] as JsonValue)?.ToString();
+        if (workflow is "new-app" or "chief")
+        {
+            Console.WriteLine($"This repo runs the dotnet-kit chief-of-staff workflow. Before anything else, read {Repo.PluginRoot.Replace('\\', '/')}/skills/chief-of-staff/SKILL.md and act as the chief of staff it describes: delegate code to dotnet-kit:implementer and reviews to the review procedure; don't write code yourself. Pick up the thread from docs/wiki/index.md.");
+        }
         var props = Path.Combine(root, "Directory.Build.props");
         if (!File.Exists(props))
         {

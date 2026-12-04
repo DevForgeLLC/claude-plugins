@@ -50,7 +50,7 @@ Everything enabled loads into every session, so keep only what this work needs.
 Don't ask; give one line only if the session differs from the recommendation. Evaluation, new app, or chief: Opus at medium effort. Targeted: Sonnet is enough for most tasks. Set them with `/model` and `/effort` before starting; changing them later throws away the prompt cache.
 
 ## 6. Remember the choices
-Run `dotnet-kit init --mode <mode> --choices '<json>'` with `{"workflow": "...", "pluginsOn": [...], "pluginsOff": [...]}`. Re-running init only merges.
+Run `dotnet-kit init --mode <mode> --choices '<json>'` with `{"workflow": "new-app|evaluate|chief|targeted", "pluginsOn": [...], "pluginsOff": [...]}`. Re-running init only merges.
 
 ## 7. Route
 - **Build a new app** → read `${CLAUDE_PLUGIN_ROOT}/skills/chief-of-staff/SKILL.md` and start at "Understand first" for a new app.
