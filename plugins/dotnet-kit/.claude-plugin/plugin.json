@@ -1,7 +1,7 @@
 {
   "name": "dotnet-kit",
   "displayName": ".NET Kit",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "Simple, modern .NET with Claude Code: a start menu, codebase evaluation, a chief-of-staff workflow, build-enforced architecture defaults, quality gates, and multi-axis review.",
   "author": {
     "name": "Tim Corey"

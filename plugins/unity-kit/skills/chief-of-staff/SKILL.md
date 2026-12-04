@@ -14,6 +14,8 @@ No plan, ticket, or code until you and the user agree on what you're building. D
 
 **Existing project.** Read the wiki's `index.md`, `overview.md`, `open-questions.md`, and the pages the goal touches (see Remember). No wiki yet? Run the evaluation first (`${CLAUDE_PLUGIN_ROOT}/skills/evaluate/SKILL.md`). Then ask about the goal: what should change, for the player or the team, what must not change, how you'll know it's done.
 
+**Opening brief.** If the user gave a spec or goal up front (text after `/unity-kit:start`, or a file), save it verbatim in `sources/` first. Then ask only about what it doesn't settle; don't re-ask what it answers. The brief summary and the explicit yes below still apply.
+
 **New game.** Interview before anything else:
 - The game: genre, core loop in one sentence, 2D or 3D, camera, session length.
 - Players and platforms: who it's for; PC, console, mobile, web; input (keyboard and mouse, gamepad, touch).

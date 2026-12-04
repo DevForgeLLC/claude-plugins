@@ -20,6 +20,8 @@ Open Claude Code in a repo and run:
 /unity-kit:start
 ```
 
+Have specs or a goal already? Add them after the command, or point to a file: `/unity-kit:start @docs/spec.md`. The kit saves them and asks only about what they leave open.
+
 | Choice | What happens |
 | --- | --- |
 | Build a new game | The chief of staff interviews you (game, players, platforms, scope, online, performance), writes a brief for your yes, creates the project with the newest stable editor, then delegates one ticket at a time. |

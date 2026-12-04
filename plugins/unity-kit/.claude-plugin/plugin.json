@@ -1,7 +1,7 @@
 {
   "name": "unity-kit",
   "displayName": "Unity Kit",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Unity game development with Claude Code: a start menu, project evaluation with a wiki, a chief-of-staff workflow, batchmode compile and test gates, and multi-axis review.",
   "author": {
     "name": "Tim Corey"

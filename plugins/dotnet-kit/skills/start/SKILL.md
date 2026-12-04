@@ -12,6 +12,8 @@ Run `dotnet-kit status`. Note: `isUnity`, `initialized`, `mode`, `lastChoices`, 
 If `isUnity` is true, stop: tell the user dotnet-kit doesn't support Unity projects (Unity regenerates its .csproj files and builds through the editor), and don't run init or change anything. Point them to the `unity-kit` plugin (`claude plugin install unity-kit@devforge`).
 
 ## 2. Ask what we're doing
+If the user typed text after the command, or pointed to a file (such as `@spec.md`), that's their opening brief. Read it. When it plainly says which workflow (for example, specs for a new app), take that workflow without asking and carry the brief into it. Otherwise ask as below.
+
 One question. Mark the recommended option from the state:
 - **Build a new app**: recommended when there's no .NET code.
 - **Evaluate this app**: full review, wiki, recommendations. Recommended when there's code but no wiki.

@@ -14,6 +14,8 @@ Run `unity-kit status`. Note: `isUnity`, `projectVersion`, `editorFound`, `lates
 - If `projectVersion` is older than `latestInstalled`, mention it in one line. Never upgrade a project without the user asking; opening it with a newer editor rewrites its files.
 
 ## 2. Ask what we're doing
+If the user typed text after the command, or pointed to a file (such as `@spec.md`), that's their opening brief. Read it. When it plainly says which workflow (for example, specs for a new game), take that workflow without asking and carry the brief into it. Otherwise ask as below.
+
 One question. Mark the recommended option from the state:
 - **Build a new game**: recommended when `isUnity` is false.
 - **Evaluate this project**: full review, wiki, recommendations. Recommended when it's a Unity project with no wiki.

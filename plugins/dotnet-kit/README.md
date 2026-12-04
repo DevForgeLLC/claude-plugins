@@ -20,6 +20,8 @@ Open Claude Code in a repo and run:
 /dotnet-kit:start
 ```
 
+Have specs or a goal already? Add them after the command, or point to a file: `/dotnet-kit:start @docs/spec.md`. The kit saves them and asks only about what they leave open.
+
 It asks what you're doing, sets the repo up the first time, lets you choose which plugins and MCP servers are on for this repo, and routes you:
 
 | Choice | What happens |
