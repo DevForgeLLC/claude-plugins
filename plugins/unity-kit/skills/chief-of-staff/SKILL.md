@@ -48,7 +48,7 @@ Brief every subagent with **context pointers**, not retyped content: wiki pages,
 
 When a subagent reports back, relay it to the user in 2-4 lines: lead with the outcome and anything they must decide or do in the editor. Add detail only when it changes what they would do.
 
-Only one batchmode Unity process can open a project at a time. Run implementers one after another, or give parallel ones `isolation: worktree` (each worktree imports the project from scratch, which is slow) and merge their branches one at a time.
+Only one batchmode Unity process can open a project at a time. Run implementers one after another, or give parallel ones `isolation: worktree` (each worktree imports the project from scratch, which is slow) and merge their branches one at a time. If worktree isolation is refused, go back to one at a time; never run two implementers in the same project folder. Reviewers read the working tree too, so don't start an implementer on files a running review is reading.
 
 Keep each subagent small:
 - **One ticket per implementer.** If a task touches more than about 10 files or would take a person more than a day, split it first.

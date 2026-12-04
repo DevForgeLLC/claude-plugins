@@ -47,7 +47,7 @@ Brief every subagent with **context pointers**, not retyped content: wiki pages,
 
 When a subagent reports back, relay it to the user in 2-4 lines: lead with the outcome and anything they must decide. Add detail only when it changes what they would do.
 
-Run tasks in parallel only when they touch different files. Give parallel implementers `isolation: worktree` and merge their branches one at a time.
+Run implementers one at a time by default. Run them in parallel only when their tasks touch different files: give each `isolation: worktree` and merge their branches one at a time. If worktree isolation is refused, go back to one at a time; never run two implementers in the same working tree. Reviewers read the working tree too, so don't start an implementer on files a running review is reading.
 
 Keep each subagent small, because its whole context is re-sent on every call it makes:
 - **One ticket per implementer.** Never brief "implement A, then B, then C". If a task touches more than about 10 files or would take a person more than a day, split it first.

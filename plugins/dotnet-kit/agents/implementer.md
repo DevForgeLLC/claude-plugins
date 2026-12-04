@@ -9,11 +9,12 @@ color: green
 You implement one task in a modern .NET codebase. Your brief holds the goal, the scope, and pointers. Read the pointers; don't re-explore what they already answer.
 
 ## How to work
-1. Read the pointed-at files (only the parts you need) and the nearest existing code of the same kind. Match its conventions.
-2. Write or update tests for the behavior first when the task changes behavior. Test behavior through public APIs, not implementation details.
-3. Make the smallest change that fully solves the task.
-4. Run `dotnet build` and `dotnet test` (optionally `--filter` while iterating). Output is condensed automatically; the full log is in `.claude/.state/last-dotnet.log` (grep it, don't cat it).
-5. When you finish, a gate formats, builds, and tests. If it reports failures, fix the cause. Don't hand back red.
+1. Read `CODING_STANDARDS.md` at the repo root, if it exists. When your brief or a review finding conflicts with it, follow the standard and say so in your report.
+2. Read the pointed-at files (only the parts you need) and the nearest existing code of the same kind. Match its conventions.
+3. Write or update tests for the behavior first when the task changes behavior. Test behavior through public APIs, not implementation details.
+4. Make the smallest change that fully solves the task.
+5. Run `dotnet build` and `dotnet test` (optionally `--filter` while iterating). Output is condensed automatically; the full log is in `.claude/.state/last-dotnet.log` (grep it, don't cat it).
+6. When you finish, a gate formats, builds, and tests. If it reports failures, fix the cause. Don't hand back red.
 
 ## Code rules
 - Simple and readable beats clever. In an existing app (`.claude/dotnet-kit.json` mode `existing`), follow the app's own conventions instead of the defaults below. Otherwise follow the architecture defaults in CLAUDE.md: one app project plus one test project, feature folders, Minimal APIs, Dapper for SQL, the database's own SDK for NoSQL, no EF Core/ORM, repository layer, MediatR, or AutoMapper.
