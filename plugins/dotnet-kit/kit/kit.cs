@@ -1388,7 +1388,8 @@ static class TokenUsage
         for (var i = 1; i < t.Reqs.Count; i++)
         {
             var (q, prev) = (t.Reqs[i], t.Reqs[i - 1]);
-            if (q.Segment == prev.Segment && q.Writes >= 10_000 && q.Writes * 2 > q.Prompt) yield return (q, prev);
+            // A rebuild re-writes what the previous request had cached: most of that prefix isn't read back. New content alone isn't one.
+            if (q.Segment == prev.Segment && q.Writes >= 10_000 && q.Read * 2 < prev.Prompt) yield return (q, prev);
         }
     }
 

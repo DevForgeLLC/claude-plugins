@@ -52,7 +52,8 @@ mkdir -p "$P/$ENC/$S1/subagents"
 } > "$P/$ENC/$S1.jsonl"
 {
   asst s1 claude-sonnet-5-5 "$(usage 3 0 10000 0 500)" '[]' "$(t '1 min')"
-  asst s2 claude-sonnet-5-5 "$(usage 3 0 0 10000 100)" '[]' "$(t '2 min')"
+  # s2 reuses s1's cached prefix and caches 12k of new content: growth, not a rebuild.
+  asst s2 claude-sonnet-5-5 "$(usage 3 0 12000 10000 100)" '[]' "$(t '2 min')"
 } > "$P/$ENC/$S1/subagents/agent-1.jsonl"
 echo '{"agentType":"dotnet-kit:implementer"}' > "$P/$ENC/$S1/subagents/agent-1.meta.json"
 # No meta file: reported as "subagent". Haiku 5.5 over 100K prompt tokens is priced 5x.
@@ -78,32 +79,32 @@ absent() {
 
 # Hand-computed (opus-5-5: $4 in, $20 out, $0.20 read, 1h write $8, 5m write $5; sonnet-5-5: $2/$10/$0.10, 1h write $4):
 #   m1 0.16204, m2 0.01002, m3 0.004404, m4 0.240408, m5 0.201408, m6 0.048 (fast 2x), m7 0 (unpriced)
-#   s1 0.045006, s2 0.002006 (implementer 0.047012); h1 (1500+500)/1e6*5 = 0.01; w1 0.02; o1 10.00
+#   s1 0.045006, s2 0.050006 (implementer 0.095012); h1 (1500+500)/1e6*5 = 0.01; w1 0.02; o1 10.00
 R="$(run)"
-expect "header (30 days)"     "$R" "2 sessions, 2 subagent runs, 11 model requests, \$0.74 at API prices."
-expect "main cost"            "$R" "- Main sessions: \$0.69 (92%)"
-expect "subagent cost"        "$R" "- Subagents: \$0.06 (8%)"
-expect "opus requests"        "$R" "- claude-opus-5-5: \$0.69 (92%), 7 requests"
-expect "sonnet"               "$R" "- claude-sonnet-5-5: \$0.05 (6%), 2 requests"
+expect "header (30 days)"     "$R" "2 sessions, 2 subagent runs, 11 model requests, \$0.79 at API prices."
+expect "main cost"            "$R" "- Main sessions: \$0.69 (87%)"
+expect "subagent cost"        "$R" "- Subagents: \$0.11 (13%)"
+expect "opus requests"        "$R" "- claude-opus-5-5: \$0.69 (87%), 7 requests"
+expect "sonnet"               "$R" "- claude-sonnet-5-5: \$0.10 (12%), 2 requests"
 expect "haiku long prompt 5x" "$R" "- claude-haiku-5-5: \$0.01 (1%), 1 requests"
 expect "unpriced listed"      "$R" "Unpriced (counted as \$0): claude-future-9."
 expect "cache reads"          "$R" "- Cache reads: 206k"
-expect "cache writes"         "$R" "- Cache writes: 86k"
+expect "cache writes"         "$R" "- Cache writes: 98k"
 expect "output"               "$R" "- Output (includes thinking): 4k"
-expect "agent type from meta" "$R" "- dotnet-kit:implementer: 1 runs, \$0.05"
+expect "agent type from meta" "$R" "- dotnet-kit:implementer: 1 runs, \$0.10"
 expect "agent without meta"   "$R" "- subagent: 1 runs, \$0.01"
-expect "slash workflow"       "$R" "- start: 1 sessions, \$0.72"
+expect "slash workflow"       "$R" "- start: 1 sessions, \$0.77"
 expect "skill workflow"       "$R" "- review: 1 sessions, \$0.02"
 expect "read carried"         "$R" "- Read *.cs: 1 calls, returned 1k (1k avg), carried 2k"
 expect "bash after cd"        "$R" "- Bash dotnet build: 1 calls, returned 200 (200 avg), carried 200"
 expect "rebuilds"             "$R" "- Cache rebuilds: 1 (\$0.20 in cache writes). After an idle gap longer than the cache lifetime: 1; other causes (model or effort change, edited history): 0."
 expect "compactions"          "$R" "- Compactions: 1."
-expect "title"                "$R" "\"Orders feature\": \$0.72, 7 requests, 2 subagents"
+expect "title"                "$R" "\"Orders feature\": \$0.77, 7 requests, 2 subagents"
 absent "sibling excluded"     "$R" "dddddddd"
 absent "old excluded"         "$R" "eeeeeeee"
 
 R="$(run --all)"
-expect "all time"             "$R" "3 sessions, 2 subagent runs, 12 model requests, \$10.74 at API prices."
+expect "all time"             "$R" "3 sessions, 2 subagent runs, 12 model requests, \$10.79 at API prices."
 R="$(run --session cccc)"
 expect "session filter"       "$R" "1 sessions, 0 subagent runs, 1 model requests, \$0.02 at API prices."
 R="$(run --days 1000000)"
