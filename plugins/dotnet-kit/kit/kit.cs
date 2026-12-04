@@ -417,7 +417,7 @@ static class Guards
 
 static class Hooks
 {
-    static readonly string[] DotnetPaths = ["*.cs", "*.csproj", "*.props", "*.targets", "*.razor", "*.cshtml", "*.json", "*.sql", ".editorconfig", "*.sln", "*.slnx"];
+    static readonly string[] DotnetPaths = ["*.cs", "*.csproj", "*.props", "*.targets", "*.razor", "*.cshtml", "*.json", "*.sql", ".editorconfig", "*.sln", "*.slnx", ":(exclude).claude"];
 
     public static int PreTool(string json)
     {
@@ -516,8 +516,13 @@ static class Hooks
             return 0;
         }
 
-        // Fix whitespace first: deterministic and free of tokens.
-        Proc.Run("dotnet", ["format", "whitespace", target, "--no-restore"], root);
+        // Fix whitespace first: deterministic and free of tokens. Only in changed files, so untouched code isn't rewritten.
+        var changedCs = (Proc.Git(root, "diff", "HEAD", "--name-only", "--diff-filter=d", "--", "*.cs") + Proc.Git(root, "ls-files", "--others", "--exclude-standard", "--", "*.cs"))
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToArray();
+        if (changedCs.Length > 0)
+        {
+            Proc.Run("dotnet", ["format", "whitespace", target, "--no-restore", "--include", .. changedCs], root);
+        }
 
         var report = Check(root, ["build", target, "--nologo"]);
         if (report is null && !Settings.Off("CLAUDE_GATE_TESTS"))
