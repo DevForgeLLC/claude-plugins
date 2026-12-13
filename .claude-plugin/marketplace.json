@@ -13,6 +13,11 @@
       "name": "unity-kit",
       "source": "./plugins/unity-kit",
       "description": "Unity game development with Claude Code: /unity-kit:start to create a game, evaluate a project, or hand work to a chief of staff, with batchmode compile and test gates."
+    },
+    {
+      "name": "ios-kit",
+      "source": "./plugins/ios-kit",
+      "description": "Ship iOS apps from a Windows PC through a Mac: signing, TestFlight, App Store Connect, first in-app purchases and App Review, for .NET and Unity apps."
     }
   ],
   "description": "DevForge Claude Code plugins."
