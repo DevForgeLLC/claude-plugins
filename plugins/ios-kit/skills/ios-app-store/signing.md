@@ -30,7 +30,16 @@ An App Store profile has `get-task-allow false` and no device list.
 
 ## Store build (.NET)
 
-Write `<runner>/apps/<app>-store.conf` and request it. A worked example's store conf (see the local values file) is the template. Its gotchas, each of which broke or would have broken a build:
+Remote: write `~/ios-phone-runner/apps/<app>-store.conf` and request it. Local: run the same `BUILD` in the terminal. Start from a worked example's store conf if the local values file lists one; otherwise from this (an app without extensions):
+
+```bash
+P=~/<app>-build/repo/<Project>
+BUILD="rm -rf $P/bin/Release $P/obj/Release && dotnet publish $P/<Project>.csproj -f net<ver>-ios -c Release -p:RuntimeIdentifier=ios-arm64 -p:ArchiveOnBuild=true '-p:CodesignKey=Apple Distribution: <team name> (<TEAMID>)' '-p:CodesignProvision=<App> AppStore' && ls -la $P/bin/Release/net<ver>-ios/ios-arm64/publish/*.ipa"
+APP=$P/bin/Release/net<ver>-ios/ios-arm64/<Project>.app
+BUNDLE=<bundle id>
+```
+
+Gotchas, each of which broke or would have broken a build:
 
 - **Clean first:** delete the extension's `DerivedData` and the app's `bin`/`obj` for `Release/net*-ios/ios-arm64`, so nothing development-signed is reused.
 - **Commas split MSBuild `-p:` values.** A certificate name with a comma needs `%2C`: `'-p:CodesignKey=Apple Distribution: <team name with %2C> (<TEAMID>)'`, plus `'-p:CodesignProvision=<App> AppStore'`. Build with `dotnet publish -f net*-ios -c Release -p:RuntimeIdentifier=ios-arm64 -p:ArchiveOnBuild=true`; the `.ipa` lands in `bin/Release/net*-ios/ios-arm64/publish/`.

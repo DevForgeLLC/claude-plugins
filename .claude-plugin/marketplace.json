@@ -17,7 +17,7 @@
     {
       "name": "ios-kit",
       "source": "./plugins/ios-kit",
-      "description": "Ship iOS apps from a Windows PC through a Mac: signing, TestFlight, App Store Connect, first in-app purchases and App Review, for .NET and Unity apps."
+      "description": "Ship iOS apps from Windows, Linux or a Mac (builds run on a Mac): setup, signing, TestFlight, App Store Connect, first in-app purchases and App Review, for .NET and Unity apps."
     }
   ],
   "description": "DevForge Claude Code plugins."

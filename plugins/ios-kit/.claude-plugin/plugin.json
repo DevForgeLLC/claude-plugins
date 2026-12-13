@@ -2,7 +2,7 @@
   "name": "ios-kit",
   "displayName": "iOS Kit",
   "version": "1.0.0",
-  "description": "Ship iOS apps from a Windows PC through a Mac over SSH: signing, a signed .ipa, TestFlight, App Store Connect forms, first in-app purchases, store screenshots and App Review, for .NET and Unity apps.",
+  "description": "Ship iOS apps to TestFlight and the App Store from Windows or Linux through a Mac over SSH, or on the Mac itself: setup, signing, a signed .ipa, App Store Connect forms, first in-app purchases, store screenshots and App Review, for .NET and Unity apps.",
   "author": {
     "name": "Tim Corey"
   },

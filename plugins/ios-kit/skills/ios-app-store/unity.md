@@ -1,6 +1,6 @@
 # Unity apps
 
-Unity on Windows can't build an .ipa; it exports an Xcode project, which the Mac archives and signs. Proven with Unity 6000.6 (a worked example in the local values file has the full release guide).
+Unity on Windows can't build an .ipa; it exports an Xcode project, which the Mac archives and signs. On the Mac itself, export to a local folder and skip "To the Mac". On Linux, check that Unity Hub offers **iOS Build Support** for the editor version; if not, export on the Mac. Proven with Unity 6000.6 (a worked example in the local values file has the full release guide).
 
 ## Export (PC)
 
@@ -9,7 +9,7 @@ Unity on Windows can't build an .ipa; it exports an Xcode project, which the Mac
   - After the build, add the Info.plist keys Unity doesn't write: `ITSAppUsesNonExemptEncryption` `<false/>`, and any usage description a native plugin needs (for example `NSPhotoLibraryAddUsageDescription`).
   - URP: check that `Hidden/Universal/CoreBlit` and `CoreBlitColorAndDepth` are in `Data/globalgamemanagers.assets` (`grep -a -o "Hidden/Universal/CoreBlit[A-Za-z]*"`). An export taken while the editor was still reimporting lacked them and the player threw every frame.
 - Version: Player Settings `bundleVersion` (version string) and `buildNumber.iPhone` (raise it for every upload).
-- Run it from the open editor (through the Unity MCP's code tool; the call times out after about 25 s while the export carries on, so have the code write its result to a file and wait for that file) or, with the editor closed, `Unity.exe -batchmode -nographics -projectPath <repo> -buildTarget iOS -executeMethod IosBuild.Device -quit -logFile <outside the repo>`. An export queued with `EditorApplication.delayCall` never runs while the editor is in the background.
+- Run it from the open editor (through the Unity MCP's code tool; the call times out after about 25 s while the export carries on, so have the code write its result to a file and wait for that file) or, with the editor closed, the editor binary (`Unity.exe` on Windows, `Unity.app/Contents/MacOS/Unity` on macOS, `Unity` on Linux) `-batchmode -nographics -projectPath <repo> -buildTarget iOS -executeMethod IosBuild.Device -quit -logFile <outside the repo>`. An export queued with `EditorApplication.delayCall` never runs while the editor is in the background.
 - Afterwards switch the editor back to its usual target.
 
 ## Files the export rewrites
@@ -29,7 +29,7 @@ Compare file counts on both sides and re-check the blit shaders on the Mac. Copy
 
 ## Store build
 
-Archive development-signed (automatic), then export re-signs with Apple Distribution and the App Store profile. Runner conf `<runner>/apps/<app>-store.conf`:
+Archive development-signed (automatic), then export re-signs with Apple Distribution and the App Store profile. Runner conf `~/ios-phone-runner/apps/<app>-store.conf` (local: run `BUILD` directly):
 
 ```bash
 W=~/<app>-build

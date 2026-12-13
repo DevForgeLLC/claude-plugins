@@ -4,7 +4,7 @@ Simulator screenshots come out at exactly the size App Store Connect wants: iPho
 
 ## Tooling
 
-A kit that has worked: a `sim.sh` (build, run, shot, drive) plus an XCUITest driver that taps in **points** (screenshot px ÷ 3) through SpringBoard: `tap X Y [N]`, `long X Y [s]`, `drag X1 Y1 X2 Y2`, `swipe …`, `wait s`, `sb <alert button>`, `shot <name>` (to `~/<app>-build/shots/`, subfolders allowed). If the local values file lists a worked example with this kit, read its script's header and copy the kit into the new app's repo rather than reinventing it, adjusting the bundle id and paths. Useful extras: loading a data backup (`DATA=<zip>`), a `keys` step for text boxes the driver can't focus, a `hold` drag that doesn't coast, and a small `fakeclock` dylib to set the app's clock and time zone.
+A kit that has worked: a `sim.sh` (build, run, shot, drive) plus an XCUITest driver that taps in **points** (screenshot px ÷ 3) through SpringBoard: `tap X Y [N]`, `long X Y [s]`, `drag X1 Y1 X2 Y2`, `swipe …`, `wait s`, `sb <alert button>`, `shot <name>` (to `~/<app>-build/shots/`, subfolders allowed). If the local values file lists a worked example with this kit, read its script's header and copy the kit into the new app's repo rather than reinventing it, adjusting the bundle id and paths. Without one, the simplest path: the owner drives the app in Simulator on the Mac and the agent takes each shot with `xcrun simctl io <sim udid> screenshot <file>.png`; build the driver only when shots must be repeated across releases. Useful extras: loading a data backup (`DATA=<zip>`), a `keys` step for text boxes the driver can't focus, a `hold` drag that doesn't coast, and a small `fakeclock` dylib to set the app's clock and time zone.
 
 ## Recipe
 
@@ -19,7 +19,7 @@ A kit that has worked: a `sim.sh` (build, run, shot, drive) plus an XCUITest dri
    - The driver can't type into a field it doesn't see as focused; dismiss a keyboard by tapping its Return key by coordinate.
    - A permission prompt appears once per simulator: add `sb Allow` after the tap that triggers it.
    - On the Pro Max, left-aligned and top-anchored positions stay the same in points; right-aligned items move about +38, bottom-anchored ones about +82.
-6. Review every shot (contact sheet on the PC), fix, then copy the final sets to a git-ignored folder in the repo and `~/Desktop/App Store screenshots/` on the Mac, named in upload order.
+6. Review every shot (contact sheet, see [mac.md](mac.md) "Other habits"), fix, then copy the final sets to a git-ignored folder in the repo and `~/Desktop/App Store screenshots/` on the Mac, named in upload order.
 
 Scripts committed from Windows lose their executable bit: `git update-index --chmod=+x` them.
 
