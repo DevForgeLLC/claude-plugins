@@ -27,5 +27,6 @@ Inputs: `.claude/.state/review/diff.patch` and `files.txt`. Read surrounding cod
 - Say "No performance findings" when there are none.
 
 ## Output (at most 350 words)
+If more findings exist than fit, list the extra ones as one-line titles; never drop one to stay under the limit.
 `[High|Medium|Low] (confidence: high|medium) path/File.cs:line - title`
 Cost: why it's slow and at what scale. Fix: the specific change, or "measure first: <profiler check>".

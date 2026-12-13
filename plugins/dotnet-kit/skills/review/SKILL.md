@@ -7,30 +7,30 @@ disable-model-invocation: true
 
 Review the change between a base ref and the working tree. Each reviewer runs in a fresh, read-only subagent so the review isn't biased by the session that wrote the code.
 
-## 1–2. Pin the change and write the review bundle
+## 1. Gate first
+
+Run `echo '{}' | dotnet-kit gate`. It returns at once when the quality gate already passed for these exact changes (usually it did, when the implementer finished); otherwise it formats, builds, and tests. No output means it passed. If the gate is turned off (`CLAUDE_GATE=0`), run `dotnet build` and `dotnet test` instead. If it reports a failure, stop and send it to a `dotnet-kit:implementer`. Don't spend reviewer tokens on code that doesn't build.
+
+## 2. Pin the change and write the review bundle
 
 Run `dotnet-kit review-bundle [base]` from the repo root. With no base it uses the merge-base with `main`/`master`, or `HEAD` (uncommitted work) when you're on main. It writes `diff.patch`, `files.txt`, `commits.txt`, and `structure.txt` (new projects and interfaces, single-implementation interfaces, layer/pattern hits) to `.claude/.state/review/`, including untracked files. If it reports no changes, stop.
 
 Reviewers read these files. Don't paste the diff into briefs, and don't read the diff yourself.
 
-## 3. Gate first
+## 3. Choose and run reviewers (in parallel, in the background)
 
-Run `dotnet build` and `dotnet test`. If either fails, stop and send the failure to a `dotnet-kit:implementer`. Don't spend reviewer tokens on code that doesn't build.
-
-## 4. Choose and run reviewers (in parallel, in the background)
-
-- `dotnet-kit:security-reviewer`: always.
 - `dotnet-kit:standards-reviewer`: always. It checks structure first, from `structure.txt`.
+- `dotnet-kit:security-reviewer`: when the diff touches endpoints or request handling, authentication or authorization, data access (SQL, NoSQL, queries), input validation or binding, file or path handling, outbound HTTP, serialization, secrets or configuration, logging, or packages - or when `--full` is passed. Otherwise skip it and say so in the report.
 - `dotnet-kit:performance-reviewer`: when the diff touches data access (SQL, NoSQL, HTTP calls), loops over collections, async flows, caching, serialization, or request handling - or when `--full` is passed. Otherwise skip it and say so in the report.
 - `dotnet-kit:spec-reviewer`: when a spec exists (a path the user gave, an issue referenced in commits, or a matching file in the wiki's `specs/` folder). Pass the spec path.
 
 Brief each with just: "Review the change in `.claude/.state/review/`." plus the spec path for `spec-reviewer`. Their own instructions cover the rest.
 
-## 5. Verify serious findings
+## 4. Verify serious findings
 
 For every Critical or High finding, run one `dotnet-kit:finding-verifier` (in parallel) with the finding text. Drop REFUTED findings (list them as "dismissed after verification" in one line each). Keep UNSURE findings, marked as such. Adjust severity if the verifier says so.
 
-## 6. Report
+## 5. Report
 
 Write the full report to `.claude/.state/review/report.md`. Keep each axis separate - don't merge or rerank across axes; a change can pass one and fail another.
 

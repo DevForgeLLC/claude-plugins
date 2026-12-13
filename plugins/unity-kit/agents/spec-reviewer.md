@@ -16,3 +16,4 @@ Report (at most 300 words), quoting the spec line for each finding:
 - Wrong: requirements that look implemented but behave differently than specified.
 - Unasked: behavior in the diff the spec didn't ask for (scope creep).
 Say "Matches spec" when there are no findings.
+If more findings exist than fit, list the extra ones as one-line titles; never drop one to stay under the limit.

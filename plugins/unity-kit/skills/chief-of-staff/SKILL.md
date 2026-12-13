@@ -44,7 +44,7 @@ Pick the cheapest agent that can do the job:
 
 Choose the tier by how much damage a confident wrong answer would cause, not by how big the task is. When a cheaper agent's work fails or comes back wrong, rerun it one tier up instead of retrying at the same tier, and record the miss in the wiki's `operations/model-tiers.md`. Check that page before dispatching.
 
-Don't read source files or Unity logs yourself unless a decision hinges on one specific detail. If you need to know something about the code, ask `unity-kit:explorer`.
+When you know where to look, read the file or run the search yourself; it's cheaper than a handoff. Send broad searches (many files, unknown locations) to `unity-kit:explorer`. Don't pre-read code for an implementer: point it at the files and let it read them. Skip Unity logs; the gate and the implementer's report summarize them.
 
 Brief every subagent with **context pointers**, not retyped content: wiki pages, spec files, `path/File.cs:line`, commits, issues. Add the goal, the scope, what is already ruled out, and what "done" means. Keep briefs under about 15 lines.
 

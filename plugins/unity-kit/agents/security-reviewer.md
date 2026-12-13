@@ -27,6 +27,7 @@ Inputs: `.claude/.state/review/diff.patch` (the change) and `files.txt` (changed
 - Say "No security findings" when there are none. That's a good outcome, not a failure.
 
 ## Output (at most 400 words)
+If more findings exist than fit, list the extra ones as one-line titles; never drop one to stay under the limit.
 For each finding:
 `[Critical|High|Medium|Low] (confidence: high|medium) path/File.cs:line - title`
 Scenario: how it's exploited. Fix: the specific change.

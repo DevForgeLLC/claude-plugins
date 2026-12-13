@@ -31,4 +31,5 @@ If `.claude/dotnet-kit.json` says `"mode": "existing"`, the app's own convention
 - Say "No standards findings" when there are none.
 
 ## Output (at most 400 words)
+If more findings exist than fit, list the extra ones as one-line titles; never drop one to stay under the limit.
 `[High|Medium|Low] path/File.cs:line - title` - hard violation (cites a rule) or judgement call (names the smell). Fix: the simpler version in one or two sentences.
