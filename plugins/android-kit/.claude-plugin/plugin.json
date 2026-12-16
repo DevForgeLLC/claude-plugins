@@ -1,0 +1,17 @@
+{
+  "name": "android-kit",
+  "displayName": "Android Kit",
+  "version": "1.0.0",
+  "description": "Ship Android apps to Google Play: developer account and verification, payments profile, upload key and a signed .aab, internal testing, one-time products and license testing, App content forms, store listing and production review. Proven with Unity.",
+  "author": {
+    "name": "Tim Corey"
+  },
+  "license": "MIT",
+  "keywords": [
+    "android",
+    "google-play",
+    "play-console",
+    "aab",
+    "unity"
+  ]
+}

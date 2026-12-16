@@ -18,6 +18,11 @@
       "name": "ios-kit",
       "source": "./plugins/ios-kit",
       "description": "Ship iOS apps from Windows, Linux or a Mac (builds run on a Mac): setup, signing, TestFlight, App Store Connect, first in-app purchases and App Review, for .NET and Unity apps."
+    },
+    {
+      "name": "android-kit",
+      "source": "./plugins/android-kit",
+      "description": "Ship Android apps on Google Play: developer account, signed .aab, internal testing, in-app products, App content forms, store listing and production review. Proven with Unity."
     }
   ],
   "description": "DevForge Claude Code plugins."
