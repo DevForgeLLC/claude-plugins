@@ -8,7 +8,7 @@
 #   test                    run EditMode/PlayMode tests if the project has test assemblies
 #   facts                   write .claude/.state/facts.md for /unity-kit:evaluate
 #   review-bundle [base]    write the diff + structure report reviewers read
-#   session-start | gate    hooks
+#   session-start | gate | context    hooks
 # Bash on purpose: Claude Code on Windows needs Git Bash anyway; the .NET SDK and jq may be missing.
 
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -432,6 +432,20 @@ session_start_mcp() { # <project version>
 }
 
 cmd_session_start() {
+  # Skills reach a session only through /unity-kit:start, so /clear and compaction would drop the workflow.
+  local workflow="" handoff="$ROOT/docs/wiki/handoff.md" skills; skills="$(npath "$KIT_DIR/skills" | tr '\\' '/')"
+  [ -f "$MARKER" ] && workflow="$(sed -n 's/.*"workflow": *"\([^"]*\)".*/\1/p' "$MARKER" | head -1)"
+  # Older kits recorded free text, such as "chief-of-staff (new game concept)".
+  case "$workflow" in
+    "") ;;
+    *chief*|*new*|*[Hh]ands-off*) echo "This repo runs the unity-kit chief-of-staff workflow. Before anything else, read $skills/chief-of-staff/SKILL.md and act as the chief of staff it describes: delegate code to unity-kit:implementer and reviews to the review procedure; don't write code yourself. Pick up the thread from docs/wiki/index.md." ;;
+    *[Ee]valuat*) echo "This repo is in the unity-kit evaluate workflow. If the evaluation isn't finished (no evaluation in docs/wiki/findings/), read $skills/evaluate/SKILL.md and carry on from the first step not done." ;;
+    *) echo "This repo is in unity-kit targeted mode: work directly in this session, one focused task at a time, by the rules in CLAUDE.md. Offer /unity-kit:review after a meaningful change." ;;
+  esac
+  if [ -n "$workflow" ]; then
+    echo "Open your first reply with one line naming the active unity-kit workflow. It is active even though no skill was invoked in this session; say so if asked."
+    [ -f "$handoff" ] && echo "The last handoff is docs/wiki/handoff.md (written $(date -r "$handoff" '+%Y-%m-%d %H:%M')). When the user says \"continue\", read it and take its next step."
+  fi
   [ -n "$PROJ" ] || return 0
   if [ ! -f "$MARKER" ]; then echo "unity-kit: this Unity project isn't set up for the kit yet. Suggest /unity-kit:start to the user."; return 0; fi
   [ -f "$ROOT/docs/wiki/index.md" ] || echo "unity-kit: no project wiki yet. /unity-kit:start or /unity-kit:evaluate builds one."
@@ -441,6 +455,29 @@ cmd_session_start() {
   fi
   editor_for "$pv" >/dev/null || echo "unity-kit: Unity $pv (this project's version) isn't installed through Unity Hub, so compile and test checks won't run."
   session_start_mcp "$pv"
+}
+
+# Stop hook: compaction can't be asked to wait, so prompt for /clear well before it: at half the window, then every further tenth.
+cmd_context() {
+  [ -f "$MARKER" ] || return 0
+  local input transcript session line tokens=0 n k window="${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-}" file last
+  input="$(cat)"
+  transcript="$(printf '%s' "$input" | sed -n 's/.*"transcript_path": *"\([^"]*\)".*/\1/p' | sed 's/\\\\/\\/g')"
+  [ -n "$transcript" ] && transcript="$(upath "$transcript")" && [ -f "$transcript" ] || return 0
+  session="$(printf '%s' "$input" | sed -n 's/.*"session_id": *"\([^"]*\)".*/\1/p' | tr -cd 'A-Za-z0-9-')"
+  case "$window" in ""|*[!0-9]*) window=300000 ;; esac
+  [ "$window" -ge 100000 ] || window=100000
+  # The last model request's prompt size. Quotes inside message text are escaped, so these patterns match only real fields.
+  line="$(tail -c 4000000 "$transcript" | grep '"type":"assistant"' | grep -v -e '"isSidechain":true' -e '"model":"<synthetic>"' | tail -1)"
+  for k in input_tokens cache_creation_input_tokens cache_read_input_tokens; do
+    n="$(printf '%s' "$line" | grep -oE "\"$k\": *[0-9]+" | head -1 | grep -oE '[0-9]+$')"; tokens=$((tokens + ${n:-0}))
+  done
+  mkdir -p "$STATE"; file="$STATE/context-nudge-$session"
+  if [ "$tokens" -lt $((window / 2)) ]; then rm -f "$file"; return 0; fi
+  last="$(cat "$file" 2>/dev/null)"
+  [ -n "$last" ] && [ "$tokens" -lt $((last + window / 10)) ] && return 0
+  echo "$tokens" > "$file"
+  printf '{"decision": "block", "reason": %s}\n' "$(json_str "unity-kit: context is at $((tokens / 1000))k tokens and compacts before $((window / 1000))k. Start no new work. Overwrite docs/wiki/handoff.md with where things stand: the goal, what's done, what's still running, open questions, and the next step. Then tell the user: \"Good moment to clear: type /clear, then continue.\" If subagents are still running, tell them to wait for those first. Repeat any question or result from your last message that they still need.")"
 }
 
 # Stop / SubagentStop hook: compile (and test) when scripts changed since the last pass.
@@ -480,5 +517,6 @@ case "$1" in
   review-bundle) shift; cmd_review_bundle "$1" ;;
   session-start) cmd_session_start ;;
   gate) cmd_gate ;;
+  context) cmd_context ;;
   *) echo "usage: unity-kit status|init --mode new|existing [--choices json]|templates|new <path> [template]|compile|test|facts|review-bundle [base]" >&2; exit 2 ;;
 esac

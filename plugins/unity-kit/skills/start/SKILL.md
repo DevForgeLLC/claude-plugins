@@ -53,7 +53,7 @@ Everything enabled loads into every session, so keep only what this work needs.
 Don't ask; give one line only if the session differs from the recommendation. Evaluation, new game, or chief: Opus at medium effort. Targeted: Sonnet is enough for most tasks. Set them with `/model` and `/effort` before starting.
 
 ## 7. Remember the choices
-Run `unity-kit init --mode <mode> --choices '<json>'` with `{"workflow": "...", "pluginsOn": [...], "pluginsOff": [...]}`, plus `"unityMcp": "declined"` if they declined step 4. Re-running init only updates the choices.
+Run `unity-kit init --mode <mode> --choices '<json>'` with `{"workflow": "new-game|evaluate|chief|targeted", "pluginsOn": [...], "pluginsOff": [...]}`, plus `"unityMcp": "declined"` if they declined step 4. Re-running init only updates the choices.
 
 ## 8. Route
 - **Build a new game** → read `${CLAUDE_PLUGIN_ROOT}/skills/chief-of-staff/SKILL.md` and start at "Understand first" for a new game.

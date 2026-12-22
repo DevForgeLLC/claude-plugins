@@ -7,7 +7,8 @@
 //   pre-tool        PreToolUse: condense dotnet output, ask before structure changes,
 //                   stop whole-file reads of very large files
 //   gate            Stop / SubagentStop: format, build, test before finishing
-//   session-start   SessionStart: one-line nudge when a newer .NET SDK is installed
+//   context         Stop: at half the auto-compact window, have Claude save its place and ask the user to /clear
+//   session-start   SessionStart: restore the recorded workflow; nudge when a newer .NET SDK is installed
 // Helper commands:
 //   status                  JSON summary of this repo for /start
 //   plugins                 compact plugin + MCP summary for /start
@@ -29,6 +30,7 @@ return (args.Length > 0 ? args[0] : "") switch
 {
     "pre-tool" => Hooks.PreTool(Console.In.ReadToEnd()),
     "gate" => Hooks.Gate(Console.In.ReadToEnd()),
+    "context" => Hooks.Context(Console.In.ReadToEnd()),
     "session-start" => Hooks.SessionStart(),
     "run" when args.Length > 1 => Runner.RunCondensed(args[1..]),
     "status" => Setup.Status(),
@@ -588,6 +590,64 @@ static class Hooks
 
     static string Fingerprint(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
 
+    // Compaction can't be asked to wait, so prompt for /clear well before it: at half the window, then every further tenth.
+    public static int Context(string json)
+    {
+        if (JsonNode.Parse(json) is not JsonObject input || input["transcript_path"]?.GetValue<string>() is not { } transcript || !File.Exists(transcript))
+        {
+            return 0;
+        }
+        var root = Repo.Root(input["cwd"]?.GetValue<string>());
+        if (!Repo.IsActive(root))
+        {
+            return 0;
+        }
+        var window = Math.Max(100_000, Settings.Int("CLAUDE_CODE_AUTO_COMPACT_WINDOW", 300_000));
+        var tokens = ContextTokens(transcript);
+        var session = Regex.Replace(input["session_id"]?.GetValue<string>() ?? "", "[^A-Za-z0-9-]", "");
+        var nudgeFile = Path.Combine(Repo.StateDir(root), $"context-nudge-{session}");
+        if (tokens < window / 2)
+        {
+            File.Delete(nudgeFile);
+            return 0;
+        }
+        if (File.Exists(nudgeFile) && long.TryParse(File.ReadAllText(nudgeFile), out var last) && tokens < last + window / 10)
+        {
+            return 0;
+        }
+        File.WriteAllText(nudgeFile, tokens.ToString());
+        Console.WriteLine(new JsonObject
+        {
+            ["decision"] = "block",
+            ["reason"] = $"dotnet-kit: context is at {tokens / 1000}k tokens and compacts before {window / 1000}k. Start no new work. Overwrite docs/wiki/handoff.md with where things stand: the goal, what's done, what's still running, open questions, and the next step. Then tell the user: \"Good moment to clear: type /clear, then continue.\" If subagents are still running, tell them to wait for those first. Repeat any question or result from your last message that they still need.",
+        }.ToJsonString());
+        return 0;
+    }
+
+    // Prompt size of the last model request in the transcript (0 if none in its last 4 MB).
+    static long ContextTokens(string transcript)
+    {
+        using var stream = new FileStream(transcript, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        stream.Seek(-Math.Min(stream.Length, 4_000_000), SeekOrigin.End);
+        foreach (var line in new StreamReader(stream).ReadToEnd().Split('\n').Reverse().Where(l => l.Contains("\"type\":\"assistant\"")))
+        {
+            try
+            {
+                var entry = JsonNode.Parse(line);
+                if (entry?["isSidechain"]?.GetValue<bool>() != true && entry?["message"]?["usage"] is JsonObject usage)
+                {
+                    var total = new[] { "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens" }.Sum(k => usage[k]?.GetValue<long>() ?? 0);
+                    if (total > 0)
+                    {
+                        return total;
+                    }
+                }
+            }
+            catch (System.Text.Json.JsonException) { } // the cut-off first line, or one still being written
+        }
+        return 0;
+    }
+
     public static int SessionStart()
     {
         _ = Console.In.ReadToEnd();
@@ -609,6 +669,23 @@ static class Hooks
         if (workflow is "new-app" or "chief")
         {
             Console.WriteLine($"This repo runs the dotnet-kit chief-of-staff workflow. Before anything else, read {Repo.PluginRoot.Replace('\\', '/')}/skills/chief-of-staff/SKILL.md and act as the chief of staff it describes: delegate code to dotnet-kit:implementer and reviews to the review procedure; don't write code yourself. Pick up the thread from docs/wiki/index.md.");
+        }
+        else if (workflow is "evaluate")
+        {
+            Console.WriteLine($"This repo is in the dotnet-kit evaluate workflow. If the evaluation isn't finished (no evaluation in docs/wiki/findings/), read {Repo.PluginRoot.Replace('\\', '/')}/skills/evaluate/SKILL.md and carry on from the first step not done.");
+        }
+        else if (workflow is "targeted")
+        {
+            Console.WriteLine("This repo is in dotnet-kit targeted mode: work directly in this session, one focused task at a time, by the rules in CLAUDE.md. Offer /dotnet-kit:review after a meaningful change.");
+        }
+        if (workflow is not null)
+        {
+            Console.WriteLine("Open your first reply with one line naming the active dotnet-kit workflow. It is active even though no skill was invoked in this session; say so if asked.");
+            var handoff = Path.Combine(root, "docs", "wiki", "handoff.md");
+            if (File.Exists(handoff))
+            {
+                Console.WriteLine($"The last handoff is docs/wiki/handoff.md (written {File.GetLastWriteTime(handoff):yyyy-MM-dd HH:mm}). When the user says \"continue\", read it and take its next step.");
+            }
         }
         var props = Path.Combine(root, "Directory.Build.props");
         if (!File.Exists(props))

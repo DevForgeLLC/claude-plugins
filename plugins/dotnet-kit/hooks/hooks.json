@@ -19,7 +19,8 @@
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "dotnet", "args": ["run", "--file", "${CLAUDE_PLUGIN_ROOT}/kit/kit.cs", "--", "gate"], "timeout": 600 }
+          { "type": "command", "command": "dotnet", "args": ["run", "--file", "${CLAUDE_PLUGIN_ROOT}/kit/kit.cs", "--", "gate"], "timeout": 600 },
+          { "type": "command", "command": "dotnet", "args": ["run", "--file", "${CLAUDE_PLUGIN_ROOT}/kit/kit.cs", "--", "context"], "timeout": 90 }
         ]
       }
     ],

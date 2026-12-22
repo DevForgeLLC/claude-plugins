@@ -29,6 +29,8 @@ Have specs or a goal already? Add them after the command, or point to a file: `/
 | Hands-off work | The chief of staff reads the wiki (or runs the evaluation first), confirms its understanding with you, then delegates, reviews, and records. |
 | Targeted task | You drive small, focused changes in the session; the same rules and compile gate apply. |
 
+Long sessions: at half the auto-compact window, Claude saves its place to `docs/wiki/handoff.md` and asks you to `/clear`, then "continue". The kit restores the workflow you were in.
+
 Other commands: `/unity-kit:evaluate [quick|standard|deep]`, `/unity-kit:review [base] [--full]`, `/unity-kit:chief-of-staff`.
 
 ## Unity CLI and Unity MCP

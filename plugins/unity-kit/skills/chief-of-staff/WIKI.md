@@ -12,6 +12,7 @@ Create a category folder only when its first page is needed. Spec and source fil
 docs/wiki/
   index.md            rules header + every page with a one-line summary, grouped by category
   overview.md         what the project is: purpose, users, scope, out of scope, constraints
+  handoff.md          where the last session stopped and its next step; overwritten each time, the one page without history
   open-questions.md   questions only the user can answer, most important first
   system/             how the project is built today: architecture, conventions, content, surface, quality
   decisions/          one page per decision area (rendering.md, input.md), each claim dated

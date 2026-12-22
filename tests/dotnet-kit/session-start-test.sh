@@ -15,6 +15,9 @@ for w in new-app chief; do
 done
 echo '{"mode":"existing","choices":{"workflow":"targeted"}}' > .claude/dotnet-kit.json
 check "targeted doesn't" '! start clear | grep -q "chief-of-staff"'
+check "targeted is named" 'start clear | grep -q "targeted mode"'
+echo next > docs/wiki/handoff.md
+check "handoff is pointed to" 'start clear | grep -q "docs/wiki/handoff.md"'
 echo '{"mode":"existing"}' > .claude/dotnet-kit.json
 check "no choices doesn't" '! start startup | grep -q "chief-of-staff"'
 
