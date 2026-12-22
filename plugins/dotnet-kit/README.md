@@ -39,7 +39,7 @@ Where your tokens go: `dotnet-kit usage [--days N | --all] [--session <id>]` rea
 
 ## The project wiki
 
-Long sessions: at half the auto-compact window, Claude saves its place to `docs/wiki/handoff.md` and asks you to `/clear`, then "continue". The kit restores the workflow you were in.
+Long sessions: at half the auto-compact window, Claude saves its place to `docs/wiki/handoff.md` and asks you to run `/dotnet-continue`. You can run it at any break: Claude brings the wiki and handoff up to date, and only if that was saved does it clear and continue. (`/clear`, then "continue", also works, but saves nothing first.) The kit restores the workflow you were in.
 
 Every workflow keeps the project's memory in `docs/wiki/` (or an existing wiki, following its conventions): `system/`, `decisions/`, `specs/`, `environment/`, `findings/`, `operations/`, `preferences/`, and `sources/` (your own instructions, verbatim). Every claim is dated and code claims cite a commit; history is superseded, never rewritten. The full standard is in [skills/chief-of-staff/WIKI.md](skills/chief-of-staff/WIKI.md).
 

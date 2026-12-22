@@ -6,8 +6,8 @@
 // Hook commands (read the hook's JSON on stdin):
 //   pre-tool        PreToolUse: condense dotnet output, ask before structure changes,
 //                   stop whole-file reads of very large files
-//   gate            Stop / SubagentStop: format, build, test before finishing
-//   context         Stop: at half the auto-compact window, have Claude save its place and ask the user to /clear
+//   gate            Stop / SubagentStop: format, build, test before finishing. On Stop, first: at half the
+//                   auto-compact window, have Claude save its place and ask the user to /clear
 //   session-start   SessionStart: restore the recorded workflow; nudge when a newer .NET SDK is installed
 // Helper commands:
 //   status                  JSON summary of this repo for /start
@@ -30,7 +30,6 @@ return (args.Length > 0 ? args[0] : "") switch
 {
     "pre-tool" => Hooks.PreTool(Console.In.ReadToEnd()),
     "gate" => Hooks.Gate(Console.In.ReadToEnd()),
-    "context" => Hooks.Context(Console.In.ReadToEnd()),
     "session-start" => Hooks.SessionStart(),
     "run" when args.Length > 1 => Runner.RunCondensed(args[1..]),
     "status" => Setup.Status(),
@@ -501,11 +500,17 @@ static class Hooks
 
     public static int Gate(string json)
     {
-        if (Settings.Off("CLAUDE_GATE") || JsonNode.Parse(json) is not JsonObject input)
+        if (JsonNode.Parse(json) is not JsonObject input)
         {
             return 0;
         }
         var hookEvent = input["hook_event_name"]?.GetValue<string>() ?? "Stop";
+        // Part of this hook, not one of its own: two `dotnet run --file` starting together collide on the first build.
+        // The gate runs at the next stop, once Claude has answered the nudge.
+        if ((hookEvent == "Stop" && NudgeToClear(input)) || Settings.Off("CLAUDE_GATE"))
+        {
+            return 0;
+        }
         // Main session pausing while background work runs: don't judge half-finished code.
         if (hookEvent == "Stop" && input["background_tasks"] is JsonArray { Count: > 0 })
         {
@@ -591,16 +596,16 @@ static class Hooks
     static string Fingerprint(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
 
     // Compaction can't be asked to wait, so prompt for /clear well before it: at half the window, then every further tenth.
-    public static int Context(string json)
+    static bool NudgeToClear(JsonObject input)
     {
-        if (JsonNode.Parse(json) is not JsonObject input || input["transcript_path"]?.GetValue<string>() is not { } transcript || !File.Exists(transcript))
+        if (input["transcript_path"]?.GetValue<string>() is not { } transcript || !File.Exists(transcript))
         {
-            return 0;
+            return false;
         }
         var root = Repo.Root(input["cwd"]?.GetValue<string>());
         if (!Repo.IsActive(root))
         {
-            return 0;
+            return false;
         }
         var window = Math.Max(100_000, Settings.Int("CLAUDE_CODE_AUTO_COMPACT_WINDOW", 300_000));
         var tokens = ContextTokens(transcript);
@@ -609,19 +614,19 @@ static class Hooks
         if (tokens < window / 2)
         {
             File.Delete(nudgeFile);
-            return 0;
+            return false;
         }
         if (File.Exists(nudgeFile) && long.TryParse(File.ReadAllText(nudgeFile), out var last) && tokens < last + window / 10)
         {
-            return 0;
+            return false;
         }
         File.WriteAllText(nudgeFile, tokens.ToString());
         Console.WriteLine(new JsonObject
         {
             ["decision"] = "block",
-            ["reason"] = $"dotnet-kit: context is at {tokens / 1000}k tokens and compacts before {window / 1000}k. Start no new work. Overwrite docs/wiki/handoff.md with where things stand: the goal, what's done, what's still running, open questions, and the next step. Then tell the user: \"Good moment to clear: type /clear, then continue.\" If subagents are still running, tell them to wait for those first. Repeat any question or result from your last message that they still need.",
+            ["reason"] = $"dotnet-kit: context is at {tokens / 1000}k tokens and compacts before {window / 1000}k. Start no new work. Overwrite docs/wiki/handoff.md with where things stand: the goal, what's done, what's still running, open questions, and the next step. Then tell the user: \"Good moment to clear: type /dotnet-continue (or /clear, then continue).\" If subagents are still running, tell them to wait for those first. Repeat any question or result from your last message that they still need.",
         }.ToJsonString());
-        return 0;
+        return true;
     }
 
     // Prompt size of the last model request in the transcript (0 if none in its last 4 MB).

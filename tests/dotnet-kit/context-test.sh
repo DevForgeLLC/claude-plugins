@@ -10,7 +10,7 @@ export CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000
 native() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1" | sed 's/\\/\\\\/g'; else printf '%s' "$1"; fi; }
 stop() { # context tokens -> hook output
   printf '{"type":"assistant","isSidechain":false,"message":{"model":"m","content":[{"type":"text","text":"\\"input_tokens\\":999999"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":998,"cache_read_input_tokens":%s}}}\n{"type":"user"}\n' $(($1 - 1000)) >> t.jsonl
-  printf '{"session_id":"s1","transcript_path":"%s","cwd":"%s"}' "$(native "$WORK/t.jsonl")" "$(native "$WORK")" | dotnet run --file "$KIT" -- context
+  printf '{"session_id":"s1","transcript_path":"%s","cwd":"%s"}' "$(native "$WORK/t.jsonl")" "$(native "$WORK")" | dotnet run --file "$KIT" -- gate
 }
 fails=0
 expect() { # label tokens nudge|quiet

@@ -63,4 +63,4 @@ Reply in at most 10 lines: overall health, the top 3-5 recommendations, and wher
 - Hand them to the chief of staff (`${CLAUDE_PLUGIN_ROOT}/skills/chief-of-staff/SKILL.md`).
 - Stop here.
 
-Record the answer so it survives `/clear`: set `choices.workflow` in `.claude/unity-kit.json` to `chief` if they chose the chief of staff, otherwise `targeted` (create `choices` if missing). Write the chosen next step to `docs/wiki/handoff.md`, then suggest `/clear`, then "continue".
+Record the answer so it survives `/clear`: set `choices.workflow` in `.claude/unity-kit.json` to `chief` if they chose the chief of staff, otherwise `targeted` (create `choices` if missing). Write the chosen next step to `docs/wiki/handoff.md`, then suggest `/unity-continue` (it checks that the wiki is up to date, clears, and continues).

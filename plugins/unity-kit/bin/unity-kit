@@ -477,7 +477,7 @@ cmd_context() {
   last="$(cat "$file" 2>/dev/null)"
   [ -n "$last" ] && [ "$tokens" -lt $((last + window / 10)) ] && return 0
   echo "$tokens" > "$file"
-  printf '{"decision": "block", "reason": %s}\n' "$(json_str "unity-kit: context is at $((tokens / 1000))k tokens and compacts before $((window / 1000))k. Start no new work. Overwrite docs/wiki/handoff.md with where things stand: the goal, what's done, what's still running, open questions, and the next step. Then tell the user: \"Good moment to clear: type /clear, then continue.\" If subagents are still running, tell them to wait for those first. Repeat any question or result from your last message that they still need.")"
+  printf '{"decision": "block", "reason": %s}\n' "$(json_str "unity-kit: context is at $((tokens / 1000))k tokens and compacts before $((window / 1000))k. Start no new work. Overwrite docs/wiki/handoff.md with where things stand: the goal, what's done, what's still running, open questions, and the next step. Then tell the user: \"Good moment to clear: type /unity-continue (or /clear, then continue).\" If subagents are still running, tell them to wait for those first. Repeat any question or result from your last message that they still need.")"
 }
 
 # Stop / SubagentStop hook: compile (and test) when scripts changed since the last pass.

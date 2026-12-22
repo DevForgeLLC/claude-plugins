@@ -72,7 +72,7 @@ Keep each subagent small:
 5. **Review**: read `${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md` and follow it for the change.
 6. **Fix**: send Critical and High findings, plus any Medium the user agrees to, to one fresh `unity-kit:implementer`. Re-run only the reviewer whose findings were fixed, on the new diff.
 7. **Report** to the user, with the Play Mode checklist. Commit only if the user has said commits are OK for this repo (ask once, record the answer in `preferences/`).
-8. **Reset**: once the wiki holds what this task taught, overwrite `docs/wiki/handoff.md` (where things stand, the next step) and tell the user it's a good moment for `/clear`, then "continue": the kit brings this role back after a clear. A hook also asks for this when the context gets large.
+8. **Reset**: once the wiki holds what this task taught, overwrite `docs/wiki/handoff.md` (where things stand, the next step) and tell the user it's a good moment for `/unity-continue` (it checks that the wiki is up to date, clears, and continues): the kit brings this role back after a clear. A hook also asks for this when the context gets large.
 
 **Large chunks of work** (several days, or more than about 10 files of change): first write a short spec to the wiki's `specs/<yyyy-mm-dd>-<name>.md` (the player-facing behavior, the agreed shape, out of scope, acceptance checks) with the user, and get their approval. Then split it into tasks small enough for one implementer each, and run the loop per task. Pass the spec path to the `spec-reviewer` during review.
 
