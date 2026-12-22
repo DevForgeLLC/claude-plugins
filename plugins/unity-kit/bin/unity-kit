@@ -4,7 +4,7 @@
 #   init --mode new|existing [--choices '<json>']   set the repo up (never overwrites files)
 #   templates               project templates of the newest stable editor
 #   new <path> [template]   create a Unity project with the newest stable editor
-#   compile                 compile the project in batchmode; prints errors
+#   compile                 compile the project in batchmode, or in the editor if it's open; prints errors
 #   test                    run EditMode/PlayMode tests if the project has test assemblies
 #   facts                   write .claude/.state/facts.md for /unity-kit:evaluate
 #   review-bundle [base]    write the diff + structure report reviewers read
@@ -84,7 +84,86 @@ cs_files() { find "$PROJ/Assets" -name '*.cs' -type f 2>/dev/null; }
 
 # Unity prints the "already open" error to stdout, not the log file, so check both.
 editor_open_in() { cat "$1" "$1.out" 2>/dev/null | grep -q -i -E 'another Unity instance is running|Multiple Unity instances cannot open the same project'; }
-EDITOR_OPEN_MSG="Unity has this project open, so the kit can't compile it in batchmode. Check the editor's Console, or close the editor and rerun."
+EDITOR_OPEN_MSG="Unity has this project open and the kit couldn't check it through the open editor"
+editor_unchecked() { echo "editor-open: $EDITOR_OPEN_MSG: $1. Not checked."; return 3; }
+
+# Drives the open editor through Unity's CLI and the project's Pipeline package.
+editor_cmd() { unity command --project-path "$(npath "$PROJ")" "$@" --result-only 2>&1 </dev/null | tr -d '\r'; return "${PIPESTATUS[0]}"; }
+# Prints true or false. Not `editor status` or `unity status`: those took 30-45s, and the latter says "ready" in Play Mode.
+editor_playing() { editor_cmd script eval 'return UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode;'; }
+json_field() { sed -n 's/^ *"'"$1"'": "\{0,1\}\([^",]*\)"\{0,1\},\{0,1\}$/\1/p' | head -1; }
+json_unescape() { printf '%b\n' "$(sed 's/\\"/"/g')"; }
+
+# Compile in the open editor. Exit: 0 ok, 1 errors (printed), 3 couldn't check.
+editor_compile() {
+  local out id st errs refused=0 end=$((SECONDS+${UNITY_KIT_EDITOR_TIMEOUT:-240})) start=$SECONDS
+  command -v unity >/dev/null 2>&1 || { editor_unchecked "the Unity CLI isn't installed (run /unity-kit:start), or close the editor and rerun"; return; }
+  out="$(editor_playing)" || { editor_unchecked "it doesn't answer. It may be busy, in Safe Mode, showing a dialog, or missing the Pipeline package (run /unity-kit:start)"; return; }
+  # Recompiling reloads the domain, which would wreck a running play session.
+  [ "$out" = false ] || { editor_unchecked "it's in Play Mode. Stop Play Mode and rerun"; return; }
+  # Recompiling unchanged broken code fails with "Unknown error", but the status then holds the real errors.
+  out="$(editor_cmd script recompile)" || refused=1
+  id="$(printf '%s\n' "$out" | json_field id)"
+  while [ $SECONDS -lt $end ]; do
+    # The editor can't answer during a domain reload, so a failed call means "ask again".
+    if out="$(editor_cmd script recompile_status ${id:+--id "$id"})"; then
+      st="$(printf '%s\n' "$out" | json_field status)"
+      case "$st" in
+        superseded) id="" ;;
+        completed|up_to_date)
+          if [ "$(printf '%s\n' "$out" | json_field compilationFailed)" = false ]; then
+            [ $refused = 0 ] || break
+            echo "compile: ok, in the open editor ($((SECONDS-start))s)"; return 0
+          fi
+          errs="$(printf '%s\n' "$out" | sed -n '/^ *"errors": \[$/,/^ *\]/p' | sed -e '1d' -e '$d' -e 's/^ *"//' -e 's/",\{0,1\}$//' | json_unescape)"
+          echo "compile: failed in the open editor"
+          printf '%s\n' "${errs:-no details; read the Console}" | head -n "${UNITY_KIT_MAX_ERRORS:-20}"
+          return 1 ;;
+      esac
+    elif [ $refused = 1 ]; then break
+    fi
+    sleep 1
+  done
+  [ $refused = 0 ] || { editor_unchecked "the recompile command failed; try unity pipeline upgrade"; return; }
+  editor_unchecked "the compile didn't finish in time"
+}
+
+# EditMode tests in the open editor. PlayMode tests would take over the user's editor, so they need it closed.
+editor_test() { # <has EditMode tests> <has PlayMode tests>
+  local out code i
+  if [ "$1" = 1 ]; then
+    command -v unity >/dev/null 2>&1 || { editor_unchecked "the Unity CLI isn't installed (run /unity-kit:start), or close the editor and rerun"; return; }
+    # A compile that just finished may still be reloading the domain.
+    for i in 1 2 3 4 5 6 7 8 9 10; do out="$(editor_playing)" && break; sleep 2; done
+    [ "$out" != true ] || { editor_unchecked "it's in Play Mode. Stop Play Mode and rerun"; return; }
+    out="$(editor_cmd test run --mode editor)"; code=$?
+    if [ $code != 0 ]; then
+      out="$(printf '%s\n' "$out" | sed -n 's/^ *"message": "\(.*\)"$/\1/p' | json_unescape)"
+      case "$out" in
+        *"Tests Failed:"*) echo "test EditMode: failed in the open editor"; printf '%s\n' "$out" | sed 's/.*Tests Failed: *//' | head -n 40; return 1 ;;
+        *"unsaved changes"*) editor_unchecked "EditMode tests need its unsaved scenes saved first"; return ;;
+        *) editor_unchecked "EditMode tests didn't run: ${out:-no answer}"; return ;;
+      esac
+    fi
+    echo "test EditMode: passed in the open editor"
+  fi
+  [ "$2" = 0 ] || editor_unchecked "PlayMode tests run only with it closed"
+}
+
+# Version of Unity's own CLI, or nothing. The pattern skips Linux's Unity desktop, whose `unity` prints "unity 7.x".
+unity_cli_version() { command -v unity >/dev/null 2>&1 && unity --version 2>/dev/null </dev/null | tr -d '\r' | grep -m1 -E '^[0-9]+\.[0-9]+\.[0-9]+'; }
+
+# Is this project's Unity MCP server registered with Claude Code? Looks for the project path as a server argument.
+# shortcut: matches text, not JSON (jq may be missing); a line ending in ": {" is a project key, not an argument.
+CLAUDE_CONFIG="${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json"
+mcp_registered() {
+  local p f; [ -n "$PROJ" ] || return 1
+  p="$(npath "$PROJ" | tr '[:upper:]' '[:lower:]')"; f="$(printf '%s' "$p" | tr '\\' '/')"
+  # Lowercased with tr because Git Bash's grep 3.0 crashes on -i -F.
+  cat "$CLAUDE_CONFIG" "$ROOT/.mcp.json" 2>/dev/null | tr '[:upper:]' '[:lower:]' | grep -F -e "$(json_str "$p")" -e "$(json_str "$f")" | grep -q -v -E '": *\{'
+}
+has_pipeline() { [ -n "$PROJ" ] && grep -q '"com\.unity\.pipeline"' "$PROJ/Packages/manifest.json" 2>/dev/null; }
+old_mcp() { grep -q -i -E '\.unity[\\/]+relay' "$CLAUDE_CONFIG" "$ROOT/.mcp.json" 2>/dev/null; }
 
 cmd_status() {
   local pv latest exe found=false tests=false
@@ -100,6 +179,9 @@ cmd_status() {
   printf '  "editorFound": %s,\n' "$found"
   printf '  "installedVersions": %s,\n' "$(installed_versions | json_list)"
   printf '  "latestInstalled": %s,\n' "$([ -n "$latest" ] && json_str "$latest" || echo null)"
+  printf '  "unityCli": %s,\n' "$(c="$(unity_cli_version)"; [ -n "$c" ] && json_str "$c" || echo null)"
+  printf '  "hasPipeline": %s,\n' "$(has_pipeline && echo true || echo false)"
+  printf '  "mcpRegistered": %s,\n' "$(mcp_registered && echo true || echo false)"
   printf '  "initialized": %s,\n' "$([ -f "$MARKER" ] && echo true || echo false)"
   printf '  "mode": %s,\n' "$(m="$(marker_mode)"; [ -n "$m" ] && json_str "$m" || echo null)"
   printf '  "lastChoices": %s,\n' "$(c="$(marker_choices)"; echo "${c:-null}")"
@@ -186,12 +268,12 @@ cmd_new() {
   echo "created $path with Unity $v, template $([ -n "$tgz" ] && echo "$want" || echo empty), in $((SECONDS-start))s"
 }
 
-# Runs the editor in batchmode. Exit: 0 ok, 1 errors (printed), 3 editor has the project open.
+# Runs the editor in batchmode, or uses the open one. Exit: 0 ok, 1 errors (printed), 3 open editor couldn't check.
 cmd_compile() {
   need_editor; mkdir -p "$STATE"
   local log="$STATE/unity-compile.log" start=$SECONDS code errs
   "$EXE" -batchmode -nographics -quit -projectPath "$(npath "$PROJ")" -logFile "$(npath "$log")" > "$log.out" 2>&1; code=$?
-  editor_open_in "$log" && { echo "editor-open: $EDITOR_OPEN_MSG"; return 3; }
+  editor_open_in "$log" && { editor_compile; return; }
   errs="$(grep -E 'error CS[0-9]+' "$log" | sed 's/^ *//' | sort -u)"
   if [ -n "$errs" ]; then
     echo "compile: $(printf '%s\n' "$errs" | wc -l | tr -d ' ') error(s) (full log: .claude/.state/unity-compile.log)"
@@ -217,7 +299,7 @@ cmd_test() {
     { [ $p = PlayMode ] && [ $play = 0 ]; } && continue
     res="$STATE/test-$p.xml"; log="$STATE/test-$p.log"; rm -f "$res"
     "$EXE" -batchmode -nographics -projectPath "$(npath "$PROJ")" -runTests -testPlatform $p -testResults "$(npath "$res")" -logFile "$(npath "$log")" > "$log.out" 2>&1; code=$?
-    editor_open_in "$log" && { echo "editor-open: $EDITOR_OPEN_MSG"; return 3; }
+    editor_open_in "$log" && { editor_test $edit $play; return; }
     if [ ! -f "$res" ]; then
       echo "test $p: no results (exit $code); log: .claude/.state/test-$p.log"
       grep -E 'error CS[0-9]+' "$log" | sed 's/^ *//' | sort -u | head -n 20
@@ -335,6 +417,20 @@ cmd_review_bundle() {
   echo "review bundle: $(wc -l < "$out/files.txt" | tr -d ' ') file(s) against $base -> .claude/.state/review/"
 }
 
+# Offer the Unity MCP setup to repos set up before it existed, or whose setup is incomplete.
+session_start_mcp() { # <project version>
+  local need=""
+  [ "${1%%.*}" -ge 6000 ] 2>/dev/null || return 0
+  grep -q '"unityMcp": *"declined"' "$MARKER" && return 0
+  command -v unity >/dev/null 2>&1 || need="$need, the Unity CLI isn't installed"
+  has_pipeline || need="$need, the project lacks the Pipeline package"
+  mcp_registered || need="$need, the MCP server isn't registered for this project"
+  old_mcp && need="$need, Unity's deprecated MCP server is still registered"
+  grep -q 'unity-editor-mcp' "$ROOT/CLAUDE.md" 2>/dev/null || need="$need, CLAUDE.md has no Unity MCP instructions"
+  [ -n "$need" ] || return 0
+  echo "unity-kit: the Unity MCP setup needs an update: ${need#, }. In your first reply, tell the user and offer to fix it now, following $KIT_DIR/skills/start/unity-mcp.md. If they say no for good, rerun unity-kit init with their lastChoices (from unity-kit status) plus \"unityMcp\": \"declined\"."
+}
+
 cmd_session_start() {
   [ -n "$PROJ" ] || return 0
   if [ ! -f "$MARKER" ]; then echo "unity-kit: this Unity project isn't set up for the kit yet. Suggest /unity-kit:start to the user."; return 0; fi
@@ -344,6 +440,7 @@ cmd_session_start() {
     echo "unity-kit: the project uses Unity $pv; $latest is installed. Mention it once; upgrade only if the user asks."
   fi
   editor_for "$pv" >/dev/null || echo "unity-kit: Unity $pv (this project's version) isn't installed through Unity Hub, so compile and test checks won't run."
+  session_start_mcp "$pv"
 }
 
 # Stop / SubagentStop hook: compile (and test) when scripts changed since the last pass.
@@ -360,7 +457,7 @@ cmd_gate() {
   editor_for "$(project_version)" >/dev/null || { printf '{"systemMessage": %s}\n' "$(json_str "unity-kit gate: Unity $(project_version) isn't installed, so the gate couldn't compile.")"; return 0; }
   out="$(cmd_compile 2>&1)"; rc=$?
   if [ $rc = 0 ] && [ -n "$(test_asmdefs)" ] && [ "${CLAUDE_GATE_TESTS:-1}" != 0 ]; then out="$out"$'\n'"$(cmd_test 2>&1)"; rc=$?; fi
-  if [ $rc = 3 ]; then printf '{"systemMessage": %s}\n' "$(json_str "unity-kit gate: $EDITOR_OPEN_MSG")"; return 0; fi
+  if [ $rc = 3 ]; then printf '{"systemMessage": %s}\n' "$(json_str "unity-kit gate: $out")"; return 0; fi
   if [ $rc = 0 ]; then touch "$stamp"; rm -f "$blocks"; return 0; fi
   n=$(( $(cat "$blocks" 2>/dev/null || echo 0) + 1 ))
   if [ $n -gt "${CLAUDE_GATE_MAX_BLOCKS:-3}" ]; then

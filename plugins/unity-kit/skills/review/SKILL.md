@@ -15,7 +15,7 @@ Reviewers read these files. Don't paste the diff into briefs, and don't read the
 
 ## 2. Gate first
 
-Run `echo '{}' | unity-kit gate`. It returns at once when the gate already passed since the last script change (usually it did, when the implementer finished); otherwise it compiles, and tests if the project has test assemblies. No output means it passed. If the gate is turned off (`CLAUDE_GATE=0`), run `unity-kit compile` (and `unity-kit test` if there are test assemblies) instead. If it reports errors, stop and send them to a `unity-kit:implementer`. Don't spend reviewer tokens on code that doesn't compile. If it says the editor has the project open, ask the user to close it or confirm it compiles cleanly in the editor's Console.
+Run `echo '{}' | unity-kit gate`. It returns at once when the gate already passed since the last script change (usually it did, when the implementer finished); otherwise it compiles, and tests if the project has test assemblies. No output means it passed. If the gate is turned off (`CLAUDE_GATE=0`), run `unity-kit compile` (and `unity-kit test` if there are test assemblies) instead. If it reports errors, stop and send them to a `unity-kit:implementer`. Don't spend reviewer tokens on code that doesn't compile. If it says it couldn't check through the open editor, tell the user the reason it gives (Play Mode, unsaved scenes, PlayMode tests) and ask them to clear it or close the editor.
 
 ## 3. Choose and run reviewers (in parallel, in the background)
 

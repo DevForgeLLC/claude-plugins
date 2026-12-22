@@ -4,7 +4,8 @@
 ## How we build (unity-kit)
 
 ### Commands
-- `unity-kit compile`: compiles the project in batchmode and prints errors. It can't run while the editor has the project open; then check the editor's Console.
+- `unity-kit compile`: compiles the project and prints errors, in batchmode or, if the editor is open, in the open editor. In Play Mode it can't check; ask the user to stop playing.
+- Unity MCP (`unity-editor-mcp`), if connected: use it to work in the open Editor (Console, scenes, prefabs, Play Mode, screenshots). `unity command` does the same from the shell. Set up or repair it with `/unity-kit:start`.
 - `unity-kit test`: runs EditMode/PlayMode tests, if the project has test assemblies.
 - Before you finish, a gate compiles (and tests). Fix what it reports.
 
@@ -20,7 +21,7 @@
 - Never use `?.`, `??`, or `is null` on Unity objects; compare with `== null`.
 - Renaming a serialized field loses its saved values: add `[FormerlySerializedAs("oldName")]`.
 - Every asset has a `.meta` file with its GUID. Never delete a `.meta` for a file that stays; move or rename it together with its asset (`git mv` both). Don't write `.meta` files; Unity creates them.
-- Don't hand-edit scenes, prefabs, or `.asset` files unless asked. When a change needs editor wiring, list the exact steps for the user.
+- Don't hand-edit scenes, prefabs, or `.asset` files unless asked. When a change needs editor wiring, do it with the Unity MCP if connected; otherwise list the exact steps for the user.
 - Never edit `Library/`, `Temp/`, or the generated `.csproj`/`.sln` files. Never add, remove, or upgrade a package (`Packages/manifest.json`) or change `ProjectSettings/` without asking.
 - Read only what you need: Grep or the LSP tool first, then Read with offset/limit.
 - Don't assume. When the goal, scope, or a convention is unclear, ask.

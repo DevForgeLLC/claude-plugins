@@ -29,6 +29,8 @@ No plan, ticket, or code until you and the user agree on what you're building. D
 
 **Create the project** (new game, after the yes): run `unity-kit templates`, pick the template that fits (`urp-blank` for 3D, the 2D one for 2D) and confirm it with the user, then `unity-kit new <folder> <template>`. The folder must be new or empty (a subfolder such as `Game/` when the repo already has files). It takes a minute or two. Record the Unity version and template in `decisions/engine.md`.
 
+**Connect Unity** (right after the project exists, before the first ticket): read `${CLAUDE_PLUGIN_ROOT}/skills/start/unity-mcp.md` and walk the user through the steps not done yet, unless they declined it. The restart it needs ends this session, so finish the wiki pages first and tell the user to pick **Hands-off work** when they come back.
+
 ## Delegate
 
 Hand each piece of work to a fresh subagent. Run implementers and reviewers in the background so you stay available; tell the user in one line what's running. Questions, interviews, and check-ins with the user stay in this session.
@@ -49,6 +51,8 @@ When you know where to look, read the file or run the search yourself; it's chea
 Brief every subagent with **context pointers**, not retyped content: wiki pages, spec files, `path/File.cs:line`, commits, issues. Add the goal, the scope, what is already ruled out, and what "done" means. Keep briefs under about 15 lines.
 
 When a subagent reports back, relay it to the user in 2-4 lines: lead with the outcome and anything they must decide or do in the editor. Add detail only when it changes what they would do.
+
+With the Unity MCP tools connected and the Editor open, implementers can do scene and prefab wiring themselves. There is one Editor, so never run two agents that use it at once, and it shows only the main project folder, not a worktree.
 
 Only one batchmode Unity process can open a project at a time. Run implementers one after another, or give parallel ones `isolation: worktree` (each worktree imports the project from scratch, which is slow) and merge their branches one at a time. If worktree isolation is refused, go back to one at a time; never run two implementers in the same project folder. Reviewers read the working tree too, so don't start an implementer on files a running review is reading.
 

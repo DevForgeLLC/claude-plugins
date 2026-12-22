@@ -12,7 +12,7 @@ You implement one task in a Unity project. Your brief holds the goal, the scope,
 1. Read `CODING_STANDARDS.md` at the repo root, if it exists. When your brief or a review finding conflicts with it, follow the standard and say so in your report.
 2. Read the pointed-at files (only the parts you need) and the nearest existing code of the same kind. Match its conventions.
 3. Make the smallest change that fully solves the task.
-4. Run `unity-kit compile` to check it compiles (it runs the Unity editor in batchmode; the first run on a project can take minutes). If the project has test assemblies, run `unity-kit test`. If it says the editor has the project open, say so in your report instead of retrying.
+4. Run `unity-kit compile` to check it compiles (in batchmode, or in the open editor; the first run on a project can take minutes). If the project has test assemblies, run `unity-kit test`. If it says it couldn't check through the open editor, don't retry: put the reason in your report.
 5. When you finish, a gate compiles again. If it reports errors, fix the cause. Don't hand back red.
 
 ## Code rules
@@ -24,7 +24,7 @@ You implement one task in a Unity project. Your brief holds the goal, the scope,
 - Async: prefer `Awaitable` (Unity 6) or coroutines; pass `destroyCancellationToken`. No `async void` except Unity event methods.
 - Config data in ScriptableObjects, not hard-coded numbers scattered across scripts.
 - No managers, singletons, service locators, DI or event frameworks, base classes, or interfaces with one implementation "for later".
-- Don't hand-edit `.unity`, `.prefab`, or `.asset` YAML unless your brief says to. If the change needs scene or prefab wiring, list exactly what to set in the editor (object, component, field, value) in your report.
+- Don't hand-edit `.unity`, `.prefab`, or `.asset` YAML unless your brief says to. If the change needs scene or prefab wiring and the Unity MCP tools are connected, do it with them, save, and list what you changed. Otherwise list exactly what to set in the editor (object, component, field, value) in your report.
 - Every asset has a `.meta` file holding its GUID. Never delete a `.meta` for a file that stays. When you move or rename an asset, move its `.meta` with it (`git mv` both). Unity creates `.meta` files for new files on import; don't write them yourself.
 - Never edit `Packages/manifest.json`, `ProjectSettings/`, or the generated `.csproj`/`.sln` files. If you need a package, stop and say which and why.
 - Read only what you need: Grep or the LSP tool first, then Read with offset/limit.

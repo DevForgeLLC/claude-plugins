@@ -12,7 +12,8 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/chief-of-staff/WIKI.md`. If the repo already 
 
 ## 1. Facts first (cheap, deterministic)
 If the repo isn't set up (`.claude/unity-kit.json` missing), run `unity-kit init --mode existing`.
-Run `unity-kit facts`. It records the Unity version, packages, assemblies, script and scene counts, editor settings, `.meta` problems, and compile and test results in `.claude/.state/facts.md`. Compiling opens the project in batchmode: the first time can take several minutes, and it can't run while the editor has the project open (facts says so; ask the user to close the editor and rerun, or go on without compile results). Don't read source files yourself in this session.
+If the Unity MCP isn't set up and the user hasn't declined it (`lastChoices` in `unity-kit status`), offer it: `${CLAUDE_PLUGIN_ROOT}/skills/start/unity-mcp.md`. The evaluation works without it.
+Run `unity-kit facts`. It records the Unity version, packages, assemblies, script and scene counts, editor settings, `.meta` problems, and compile and test results in `.claude/.state/facts.md`. Compiling opens the project in batchmode, or uses the open editor: the first time can take several minutes. If facts says it couldn't check through the open editor, ask the user to clear the reason it gives and rerun, or go on without compile results. Don't read source files yourself in this session.
 
 ## 2. Ask the depth (unless given as an argument)
 Use AskUserQuestion. State the size from the facts (C# files and lines):
