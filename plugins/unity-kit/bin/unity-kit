@@ -224,10 +224,10 @@ cmd_init() {
   local gi="$ROOT/.gitignore" line added=0
   while IFS= read -r line; do
     [ -z "$line" ] && continue
-    grep -qxF "$line" "$gi" 2>/dev/null && continue
+    cat "$gi" 2>/dev/null | tr -d '\r' | grep -qxF "$line" && continue
     [ $added = 0 ] && { [ -s "$gi" ] && echo >> "$gi"; echo "# Unity (unity-kit)" >> "$gi"; }
     echo "$line" >> "$gi"; added=$((added+1))
-  done < "$KIT_DIR/templates/gitignore"
+  done < <(tr -d '\r' < "$KIT_DIR/templates/gitignore") # git may check the template out with CRLF
   [ $added -gt 0 ] && wrote+=(".gitignore (+$added lines)")
 
   # The gate compiles only when scripts change after this point.
@@ -266,6 +266,20 @@ cmd_new() {
   [ $code = 0 ] && [ -f "$path/ProjectSettings/ProjectVersion.txt" ] || die "project creation failed (exit $code); log: $STATE/unity-new.log"
   touch "$STATE/gate-pass"
   echo "created $path with Unity $v, template $([ -n "$tgz" ] && echo "$want" || echo empty), in $((SECONDS-start))s"
+}
+
+# One check at a time per repo: Unity refuses a second instance, and the runs share log files. Exit: 0 locked, 3 gave up waiting.
+# shortcut: two waiters could both take over a dead process's lock in the same instant; use flock if Git Bash ever ships it.
+lock_unity() {
+  local lock="$STATE/unity.lock" pid end=$((SECONDS+${UNITY_KIT_LOCK_TIMEOUT:-600}))
+  mkdir -p "$STATE"
+  until (set -C; echo $$ > "$lock") 2>/dev/null; do
+    pid="$(cat "$lock" 2>/dev/null)"
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then rm -f "$lock"; continue; fi
+    [ $SECONDS -lt $end ] || { echo "busy: another unity-kit check (process ${pid:-unknown}) is still running. Not checked. If none is running, delete .claude/.state/unity.lock."; return 3; }
+    sleep 1
+  done
+  trap 'rm -f "$STATE/unity.lock"' EXIT
 }
 
 # Runs the editor in batchmode, or uses the open one. Exit: 0 ok, 1 errors (printed), 3 open editor couldn't check.
@@ -480,19 +494,25 @@ cmd_context() {
   printf '{"decision": "block", "reason": %s}\n' "$(json_str "unity-kit: context is at $((tokens / 1000))k tokens and compacts before $((window / 1000))k. Start no new work. Overwrite docs/wiki/handoff.md with where things stand: the goal, what's done, what's still running, open questions, and the next step. Then tell the user: \"Good moment to clear: type /unity-continue (or /clear, then continue).\" If subagents are still running, tell them to wait for those first. Repeat any question or result from your last message that they still need.")"
 }
 
+# shortcut: mtime check misses pure deletions; they're caught at the next edit or by `unity-kit compile`.
+scripts_changed() {
+  [ -f "$STATE/gate-pass" ] || return 0
+  [ -n "$(find "$PROJ/Assets" "$PROJ/Packages" -newer "$STATE/gate-pass" -type f \( -name '*.cs' -o -name '*.asmdef' -o -name '*.asmref' -o -name 'manifest.json' \) 2>/dev/null | head -1)" ]
+}
+
 # Stop / SubagentStop hook: compile (and test) when scripts changed since the last pass.
 cmd_gate() {
   cat > /dev/null
   [ -f "$MARKER" ] && [ -n "$PROJ" ] && [ "${CLAUDE_GATE:-1}" != 0 ] || return 0
-  local stamp="$STATE/gate-pass" blocks="$STATE/gate-blocks" changed out rc n
+  local stamp="$STATE/gate-pass" blocks="$STATE/gate-blocks" out rc n
   mkdir -p "$STATE"
-  # shortcut: mtime check misses pure deletions; they're caught at the next edit or by `unity-kit compile`.
-  if [ -f "$stamp" ]; then
-    changed="$(find "$PROJ/Assets" "$PROJ/Packages" -newer "$stamp" -type f \( -name '*.cs' -o -name '*.asmdef' -o -name '*.asmref' -o -name 'manifest.json' \) 2>/dev/null | head -1)"
-    [ -n "$changed" ] || return 0
-  fi
+  scripts_changed || return 0
   editor_for "$(project_version)" >/dev/null || { printf '{"systemMessage": %s}\n' "$(json_str "unity-kit gate: Unity $(project_version) isn't installed, so the gate couldn't compile.")"; return 0; }
-  out="$(cmd_compile 2>&1)"; rc=$?
+  lock_unity > "$STATE/gate-lock.$$"; rc=$?; out="$(cat "$STATE/gate-lock.$$")"; rm -f "$STATE/gate-lock.$$"
+  if [ $rc = 0 ]; then
+    scripts_changed || return 0 # another gate passed while this one waited
+    out="$(cmd_compile 2>&1)"; rc=$?
+  fi
   if [ $rc = 0 ] && [ -n "$(test_asmdefs)" ] && [ "${CLAUDE_GATE_TESTS:-1}" != 0 ]; then out="$out"$'\n'"$(cmd_test 2>&1)"; rc=$?; fi
   if [ $rc = 3 ]; then printf '{"systemMessage": %s}\n' "$(json_str "unity-kit gate: $out")"; return 0; fi
   if [ $rc = 0 ]; then touch "$stamp"; rm -f "$blocks"; return 0; fi
@@ -511,9 +531,9 @@ case "$1" in
   init) shift; cmd_init "$@" ;;
   templates) cmd_templates ;;
   new) shift; cmd_new "$@" ;;
-  compile) cmd_compile ;;
-  test) cmd_test ;;
-  facts) cmd_facts ;;
+  compile) lock_unity && cmd_compile ;;
+  test) lock_unity && cmd_test ;;
+  facts) lock_unity && cmd_facts ;;
   review-bundle) shift; cmd_review_bundle "$1" ;;
   session-start) cmd_session_start ;;
   gate) cmd_gate ;;
