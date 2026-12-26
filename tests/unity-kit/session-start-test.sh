@@ -21,6 +21,8 @@ echo next > docs/wiki/handoff.md
 check "handoff is pointed to" 'start | grep -q "docs/wiki/handoff.md"'
 printf '{\n  "mode": "new"\n}\n' > .claude/unity-kit.json
 check "no choices names no workflow" '! start | grep -q "workflow"'
+rm .claude/unity-kit.json
+check "handoff is pointed to without setup" 'start | grep -q "docs/wiki/handoff.md"'
 
 echo; [ $fails = 0 ] && echo "all passed" || echo "$fails failed"
 exit $fails

@@ -657,6 +657,12 @@ static class Hooks
     {
         _ = Console.In.ReadToEnd();
         var root = Repo.Root();
+        // /dotnet-continue works in any repo, so point to the handoff even where the kit isn't set up.
+        var handoff = Path.Combine(root, "docs", "wiki", "handoff.md");
+        if (File.Exists(handoff))
+        {
+            Console.WriteLine($"The last handoff is docs/wiki/handoff.md (written {File.GetLastWriteTime(handoff):yyyy-MM-dd HH:mm}). When the user says \"continue\", read it and take its next step.");
+        }
         if (!Repo.IsActive(root))
         {
             if (Repo.HasDotnet(root) && !Repo.IsUnity(root))
@@ -686,11 +692,6 @@ static class Hooks
         if (workflow is not null)
         {
             Console.WriteLine("Open your first reply with one line naming the active dotnet-kit workflow. It is active even though no skill was invoked in this session; say so if asked.");
-            var handoff = Path.Combine(root, "docs", "wiki", "handoff.md");
-            if (File.Exists(handoff))
-            {
-                Console.WriteLine($"The last handoff is docs/wiki/handoff.md (written {File.GetLastWriteTime(handoff):yyyy-MM-dd HH:mm}). When the user says \"continue\", read it and take its next step.");
-            }
         }
         var props = Path.Combine(root, "Directory.Build.props");
         if (!File.Exists(props))

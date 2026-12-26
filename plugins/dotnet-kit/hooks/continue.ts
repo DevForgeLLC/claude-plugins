@@ -1,6 +1,7 @@
 import type { Register } from 'claude-code'
 
-const SAVE = `Prepare for /clear; this conversation is about to be erased.
+// Names its own command: with both kits installed, the same text would make each one clear and continue.
+const SAVE = `Prepare for /clear (/dotnet-continue); this conversation is about to be erased.
 1. Check the project wiki against this session: decisions, the user's answers and instructions, findings, and build or tool recipes that aren't recorded yet. Add what's missing, following the wiki's rules. No wiki? Skip this step.
 2. Last, overwrite docs/wiki/handoff.md, even if it looks current: the goal, what's done, uncommitted changes, open questions, and the next step.
 Do no other work. If subagents or background commands are still running, don't write the handoff; say what to wait for. The clear happens by itself once the handoff is written.`

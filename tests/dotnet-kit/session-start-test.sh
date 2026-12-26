@@ -20,6 +20,8 @@ echo next > docs/wiki/handoff.md
 check "handoff is pointed to" 'start clear | grep -q "docs/wiki/handoff.md"'
 echo '{"mode":"existing"}' > .claude/dotnet-kit.json
 check "no choices doesn't" '! start startup | grep -q "chief-of-staff"'
+rm .claude/dotnet-kit.json
+check "handoff is pointed to without setup" 'start clear | grep -q "docs/wiki/handoff.md"'
 
 echo; [ $fails = 0 ] && echo "all passed" || echo "$fails failed"
 exit $fails

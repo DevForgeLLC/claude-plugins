@@ -449,6 +449,8 @@ cmd_session_start() {
   # Skills reach a session only through /unity-kit:start, so /clear and compaction would drop the workflow.
   local workflow="" handoff="$ROOT/docs/wiki/handoff.md" skills; skills="$(npath "$KIT_DIR/skills" | tr '\\' '/')"
   [ -f "$MARKER" ] && workflow="$(sed -n 's/.*"workflow": *"\([^"]*\)".*/\1/p' "$MARKER" | head -1)"
+  # /unity-continue works in any repo, so point to the handoff even where the kit isn't set up.
+  [ -f "$handoff" ] && echo "The last handoff is docs/wiki/handoff.md (written $(date -r "$handoff" '+%Y-%m-%d %H:%M')). When the user says \"continue\", read it and take its next step."
   # Older kits recorded free text, such as "chief-of-staff (new game concept)".
   case "$workflow" in
     "") ;;
@@ -458,7 +460,6 @@ cmd_session_start() {
   esac
   if [ -n "$workflow" ]; then
     echo "Open your first reply with one line naming the active unity-kit workflow. It is active even though no skill was invoked in this session; say so if asked."
-    [ -f "$handoff" ] && echo "The last handoff is docs/wiki/handoff.md (written $(date -r "$handoff" '+%Y-%m-%d %H:%M')). When the user says \"continue\", read it and take its next step."
   fi
   [ -n "$PROJ" ] || return 0
   if [ ! -f "$MARKER" ]; then echo "unity-kit: this Unity project isn't set up for the kit yet. Suggest /unity-kit:start to the user."; return 0; fi

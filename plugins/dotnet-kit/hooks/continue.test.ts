@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 // Runs /dotnet-continue against a fake engine and returns the commands and prompts it sent.
-const drive = async ($: any, on: any, given: { mtimeMs: number; agents: string[]; reason?: string; endingTurn?: string }) => {
+const drive = async ($: any, on: any, given: { mtimeMs: number; agents: string[]; reason?: string; endingTurn?: string; savedBy?: string }) => {
   const sent: string[] = []
   const clock = mock.clock(on, { now: 1000 })
   on('command.register', () => ({ value: { command: 'dotnet-continue' } }))
@@ -18,7 +18,7 @@ const drive = async ($: any, on: any, given: { mtimeMs: number; agents: string[]
   await $.session.start({ cwd: '/repo', surface: 'vscode', isInteractive: true })
   await $.command.run({ command: 'dotnet-continue' })
   await clock.advance(200)
-  await $.turn.start({ text: sent[0], turnId: 'save' })
+  await $.turn.start({ text: sent[0].replace('/dotnet-continue', given.savedBy ?? '/dotnet-continue'), turnId: 'save' })
   await $.turn.complete({ reason: given.reason ?? 'answer', answer: '', durationMs: 1, isAborted: false, turnId: given.endingTurn ?? 'save' })
   await clock.advance(200)
   return sent.map(s => (s.startsWith('Prepare for /clear') ? 'save' : s))
@@ -35,6 +35,9 @@ test('keeps the conversation while a subagent runs', async ($, on) => {
 })
 test('keeps the conversation when another turn ends', async ($, on) => {
   expect(await drive($, on, { mtimeMs: 5000, agents: [], endingTurn: 'other' })).toEqual(['save'])
+})
+test("ignores the other kit's save", async ($, on) => {
+  expect(await drive($, on, { mtimeMs: 5000, agents: [], savedBy: '/unity-continue' })).toEqual(['save'])
 })
 test('keeps the conversation when the save was interrupted', async ($, on) => {
   expect(await drive($, on, { mtimeMs: 5000, agents: [], reason: 'aborted' })).toEqual(['save'])
