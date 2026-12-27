@@ -711,7 +711,7 @@ static class Hooks
         Console.WriteLine(new JsonObject
         {
             ["decision"] = "block",
-            ["reason"] = $"dotnet-kit: context is at {tokens / 1000}k tokens and compacts before {window / 1000}k. Start no new work. Overwrite docs/wiki/handoff.md with where things stand: the goal, what's done, what's still running, open questions, and the next step. Then tell the user: \"Good moment to clear: type /dotnet-continue (or /clear, then continue).\" If subagents are still running, tell them to wait for those first. Repeat any question or result from your last message that they still need.",
+            ["reason"] = $"dotnet-kit: context is at {tokens / 1000}k tokens and compacts before {window / 1000}k. Start no new work. If the project has a wiki, add what this session taught that isn't recorded yet, following the wiki's rules. Last, overwrite docs/wiki/handoff.md with where things stand: the goal, what's done, what's still running, open questions, and the next step. Then tell the user: \"Good moment to clear: type /dotnet-continue (or /clear, then continue).\" If subagents are still running, tell them to wait for those first. Repeat any question or result from your last message that they still need.",
         }.ToJsonString());
         return true;
     }
