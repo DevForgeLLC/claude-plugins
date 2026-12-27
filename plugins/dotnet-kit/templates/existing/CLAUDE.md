@@ -5,8 +5,8 @@
 This app keeps its own conventions. They're documented in `docs/wiki/system/conventions.md` and `CODING_STANDARDS.md` (written by `/dotnet-kit:evaluate`). Where they differ from the kit's defaults, the latest evaluation in `docs/wiki/findings/` lists the deviations; don't change them unless asked.
 
 ### Commands
-- `dotnet build`, `dotnet test` (use `--filter` while iterating), `dotnet format`. Output is condensed automatically; full log in `.claude/.state/last-dotnet.log` (grep it).
-- Before you finish, a gate builds and tests. Fix what it reports.
+- `dotnet build`, `dotnet test --filter ...` for the tests your change touches, `dotnet format`. Run them plain (no pipes) and the output is condensed; full log in `.claude/.state/last-dotnet.log` (grep it).
+- When you finish, a gate builds and runs every test, so don't run the full suite yourself. Fix what it reports.
 
 ### Rules
 - Follow the existing patterns of the code around you. Simplest change that fully solves the task; no new abstractions, layers, or projects without asking (new projects and references prompt for approval).

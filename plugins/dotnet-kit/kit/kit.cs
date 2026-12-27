@@ -407,7 +407,8 @@ static class Guards
             return null;
         }
         var file = new FileInfo(path);
-        if (!file.Exists || file.Length < max * 20L)
+        // Reviewers have to read the whole diff.
+        if (!file.Exists || file.Length < max * 20L || file.FullName.Replace('\\', '/').Contains("/.claude/.state/review/", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
@@ -537,7 +538,7 @@ static class Hooks
         var state = Repo.StateDir(root);
         var passFile = Path.Combine(state, "gate-pass");
         var blocksFile = Path.Combine(state, "gate-blocks");
-        if (File.Exists(passFile) && File.ReadAllText(passFile) == Fingerprint(changes))
+        if (File.Exists(passFile) && File.ReadAllText(passFile) == Fingerprint(root))
         {
             return 0;
         }
@@ -550,7 +551,15 @@ static class Hooks
             Proc.Run("dotnet", ["format", "whitespace", target, "--no-restore", "--include", .. changedCs], root);
         }
 
+        // Taken before the build, so an edit made while it runs is checked next time.
+        var fingerprint = Fingerprint(root);
         var report = Check(root, ["build", target, "--nologo"]);
+        if (report is not null && NotTheCode(report))
+        {
+            // Another build, a virus scan or a running app often lets go within seconds.
+            Thread.Sleep(Settings.Int("CLAUDE_GATE_RETRY_SECONDS", 10) * 1000);
+            report = Check(root, ["build", target, "--nologo"]);
+        }
         if (report is null && !Settings.Off("CLAUDE_GATE_TESTS"))
         {
             foreach (var project in Repo.TestTargets(root, target))
@@ -561,8 +570,13 @@ static class Hooks
 
         if (report is null)
         {
-            File.WriteAllText(passFile, Fingerprint(Changes(root)));
+            File.WriteAllText(passFile, fingerprint);
             File.Delete(blocksFile);
+            return 0;
+        }
+        if (NotTheCode(report))
+        {
+            Console.WriteLine(new JsonObject { ["systemMessage"] = "Quality gate: Not checked. Locked files or a package advisory stopped the build, not the code. Close the app or build that holds the files, or decide on the package.\n" + report }.ToJsonString());
             return 0;
         }
 
@@ -590,10 +604,37 @@ static class Hooks
         return code == 0 ? null : Condense.Summarize(shown, code, log, root);
     }
 
-    static string Changes(string root) =>
-        Proc.Git(root, ["status", "--porcelain", "--", .. DotnetPaths]) + Proc.Git(root, ["diff", "HEAD", "--", .. DotnetPaths]);
+    static string Changes(string root) => Proc.Git(root, ["status", "--porcelain", "--", .. DotnetPaths]);
 
-    static string Fingerprint(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
+    static readonly Regex Outside = new("being used by another process|file is locked by|user-mapped section|error NU190[1-4]");
+    static readonly Regex CodeError = new("error (?!CS2012|NU190[1-4])(CS|CA|IDE|RZ|NU)[0-9]+");
+
+    static bool NotTheCode(string report) => Outside.IsMatch(report) && !CodeError.IsMatch(report);
+
+    // Path and content hash of every .NET file in the working tree, so staging or committing checked code doesn't run the gate again.
+    static string Fingerprint(string root)
+    {
+        string[] Lines(params string[] arguments) =>
+            Proc.Git(root, ["-c", "core.quotepath=off", .. arguments, "--", .. DotnetPaths]).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+        var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var line in Lines("ls-files", "-s"))
+        {
+            var tab = line.IndexOf('\t');
+            files[line[(tab + 1)..]] = line.Split(' ')[1];
+        }
+        var changed = Lines("diff", "--name-only").Concat(Lines("ls-files", "--others", "--exclude-standard")).Distinct().ToList();
+        changed.ForEach(path => files.Remove(path));
+        foreach (var batch in changed.Where(path => File.Exists(Path.Combine(root, path))).Chunk(100))
+        {
+            var hashes = Proc.Git(root, ["hash-object", "--", .. batch]).Split('\n');
+            for (var i = 0; i < batch.Length; i++)
+            {
+                files[batch[i]] = i < hashes.Length ? hashes[i] : "";
+            }
+        }
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', files))))[..16];
+    }
 
     // Compaction can't be asked to wait, so prompt for /clear well before it: at half the window, then every further tenth.
     static bool NudgeToClear(JsonObject input)
@@ -1212,7 +1253,7 @@ static class Facts
 // (~/.claude/projects/<folder>/<session>.jsonl plus <session>/subagents/*.jsonl). Read-only; nothing leaves the machine.
 static class TokenUsage
 {
-    // Per million tokens, from the claude-api skill's model table (cached 2026-11-03). Cache writes are 1.25x input (5-minute)
+    // Per million tokens, from the claude-api skill's model table (cached 2026-12-10). Cache writes are 1.25x input (5-minute)
     // or 2x (1-hour); fast mode doubles everything.
     // shortcut: hard-coded prices; when a model shows up under "unpriced", add it here.
     sealed record Price(double In, double Out, double Read);
@@ -1221,9 +1262,9 @@ static class TokenUsage
         ["claude-fable-5-2"] = new(8, 40, 0.20), ["claude-mythos-5-2"] = new(8, 40, 0.20),
         ["claude-fable-5-1"] = new(10, 50, 0.25), ["claude-mythos-5-1"] = new(10, 50, 0.25),
         ["claude-fable-5"] = new(10, 50, 1.00), ["claude-mythos-5"] = new(10, 50, 1.00),
-        ["claude-opus-5-5"] = new(4, 20, 0.20), ["claude-opus-5"] = new(5, 25, 0.50),
+        ["claude-opus-5-6"] = new(4, 20, 0.20), ["claude-opus-5-5"] = new(4, 20, 0.20), ["claude-opus-5"] = new(5, 25, 0.50),
         ["claude-opus-4-8"] = new(5, 25, 0.50), ["claude-opus-4-7"] = new(5, 25, 0.50), ["claude-opus-4-6"] = new(5, 25, 0.50),
-        ["claude-sonnet-5-5"] = new(2, 10, 0.10), ["claude-sonnet-5"] = new(2, 10, 0.20), ["claude-sonnet-4-6"] = new(3, 15, 0.30),
+        ["claude-sonnet-5-6"] = new(2, 10, 0.10), ["claude-sonnet-5-5"] = new(2, 10, 0.10), ["claude-sonnet-5"] = new(2, 10, 0.20), ["claude-sonnet-4-6"] = new(3, 15, 0.30),
         ["claude-haiku-5-5"] = new(0.10, 0.50, 0.01), ["claude-haiku-4-5"] = new(1, 5, 0.10),
     };
 

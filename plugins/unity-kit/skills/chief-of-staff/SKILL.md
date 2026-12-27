@@ -68,7 +68,7 @@ Keep each subagent small:
 1. **Clarify** this task with the user until its goal and scope are unambiguous. Ask rather than assume.
 2. **Explore** (only if the pointers you have don't already answer where the code lives).
 3. **Agree the shape** before any code, when the task adds a feature or touches structure: list the scripts, ScriptableObjects, prefabs, and scenes it will create or change, in 3-8 lines. In an existing project, its own conventions are the default. Anything beyond the default needs a stated reason and the user's yes, recorded in the wiki.
-4. **Implement** with `unity-kit:implementer`. Its compile gate runs automatically when it finishes. Relay any editor steps it lists.
+4. **Implement** with `unity-kit:implementer`. Its gate (compile, tests) runs automatically when it finishes, so don't compile or run the tests again yourself unless the code changed since, such as after a merge. Relay any editor steps it lists.
 5. **Review**: read `${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md` and follow it for the change.
 6. **Fix**: send Critical and High findings, plus any Medium the user agrees to, to one fresh `unity-kit:implementer`. Re-run only the reviewer whose findings were fixed, on the new diff.
 7. **Report** to the user, with the Play Mode checklist. Commit only if the user has said commits are OK for this repo (ask once, record the answer in `preferences/`).

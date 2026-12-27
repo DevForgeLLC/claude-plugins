@@ -6,5 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <NuGetAudit>false</NuGetAudit>
+    <!-- An info message that a first build prints into the hook output. -->
+    <NoWarn>$(NoWarn);CS9236</NoWarn>
   </PropertyGroup>
 </Project>

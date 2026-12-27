@@ -13,8 +13,8 @@ You implement one task in a modern .NET codebase. Your brief holds the goal, the
 2. Read the pointed-at files (only the parts you need) and the nearest existing code of the same kind. Match its conventions.
 3. Write or update tests for the behavior first when the task changes behavior. Test behavior through public APIs, not implementation details.
 4. Make the smallest change that fully solves the task.
-5. Run `dotnet build` and `dotnet test` (optionally `--filter` while iterating). Output is condensed automatically; the full log is in `.claude/.state/last-dotnet.log` (grep it, don't cat it).
-6. When you finish, a gate formats, builds, and tests. If it reports failures, fix the cause. Don't hand back red.
+5. While you work, run only the tests your change touches: `dotnet test --filter ...`. Run it plain, without `cd`, pipes, or `2>&1`: the output is then condensed for you, and the full log is in `.claude/.state/last-dotnet.log` (grep it, don't rerun to see more).
+6. Don't run the full test suite, and don't rerun tests when no code changed. When you finish, a gate formats, builds, and runs every test. If it reports failures, fix the cause. Don't hand back red.
 
 ## Code rules
 - Simple and readable beats clever. In an existing app (`.claude/dotnet-kit.json` mode `existing`), follow the app's own conventions instead of the defaults below. Otherwise follow the architecture defaults in CLAUDE.md: one app project plus one test project, feature folders, Minimal APIs, Dapper for SQL, the database's own SDK for NoSQL, no EF Core/ORM, repository layer, MediatR, or AutoMapper.

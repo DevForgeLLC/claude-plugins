@@ -8,7 +8,7 @@ This project keeps its own conventions. They're documented in `docs/wiki/system/
 - `unity-kit compile`: compiles the project and prints errors, in batchmode or, if the editor is open, in the open editor. In Play Mode it can't check; ask the user to stop playing.
 - Unity MCP (`unity-editor-mcp`), if connected: use it to work in the open Editor (Console, scenes, prefabs, Play Mode, screenshots). `unity command` does the same from the shell. Set up or repair it with `/unity-kit:start`.
 - `unity-kit test`: runs EditMode/PlayMode tests, if the project has test assemblies.
-- Before you finish, a gate compiles (and tests). Fix what it reports.
+- When you finish, a gate compiles and runs every test, so don't run the full suite yourself. Fix what it reports.
 
 ### Rules
 - Follow the existing patterns of the code around you. Simplest change that fully solves the task; no new managers, assemblies, or abstractions without asking.

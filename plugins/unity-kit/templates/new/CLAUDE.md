@@ -7,7 +7,7 @@
 - `unity-kit compile`: compiles the project and prints errors, in batchmode or, if the editor is open, in the open editor. In Play Mode it can't check; ask the user to stop playing.
 - Unity MCP (`unity-editor-mcp`), if connected: use it to work in the open Editor (Console, scenes, prefabs, Play Mode, screenshots). `unity command` does the same from the shell. Set up or repair it with `/unity-kit:start`.
 - `unity-kit test`: runs EditMode/PlayMode tests, if the project has test assemblies.
-- Before you finish, a gate compiles (and tests). Fix what it reports.
+- When you finish, a gate compiles and runs every test, so don't run the full suite yourself. Fix what it reports.
 
 ### Defaults (ask before going beyond these)
 - The newest stable Unity editor, URP, the Input System package.

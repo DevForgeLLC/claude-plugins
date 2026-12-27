@@ -5,8 +5,8 @@
 Modern .NET. Target framework and shared build settings live in `Directory.Build.props`; package versions in `Directory.Packages.props`.
 
 ### Commands
-- `dotnet build`, `dotnet test` (use `--filter` while iterating), `dotnet format`. Output is condensed automatically; full log in `.claude/.state/last-dotnet.log` (grep it).
-- Before you finish, a gate formats, builds, and tests. Fix what it reports.
+- `dotnet build`, `dotnet test --filter ...` for the tests your change touches, `dotnet format`. Run them plain (no pipes) and the output is condensed; full log in `.claude/.state/last-dotnet.log` (grep it).
+- When you finish, a gate formats, builds, and runs every test, so don't run the full suite yourself. Fix what it reports.
 - After `dotnet new` adds a project: `dotnet-kit centralize <path/to/Project.csproj>`.
 
 ### Architecture defaults (ask before going beyond these)

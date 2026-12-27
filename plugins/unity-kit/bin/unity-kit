@@ -503,8 +503,12 @@ scripts_changed() {
 
 # Stop / SubagentStop hook: compile (and test) when scripts changed since the last pass.
 cmd_gate() {
-  cat > /dev/null
+  local input; input="$(cat)"
   [ -f "$MARKER" ] && [ -n "$PROJ" ] && [ "${CLAUDE_GATE:-1}" != 0 ] || return 0
+  # Main session pausing while agents work: don't judge half-finished code.
+  if printf '%s' "$input" | grep -qE '"hook_event_name": *"Stop"' && printf '%s' "$input" | grep -qE '"type": *"(subagent|workflow|teammate)"'; then return 0; fi
+  # The user is waiting for this one, so don't queue behind another check for long.
+  if printf '%s' "$input" | grep -qE '"hook_event_name": *"Stop"'; then local UNITY_KIT_LOCK_TIMEOUT="${UNITY_KIT_LOCK_TIMEOUT:-60}"; fi
   local stamp="$STATE/gate-pass" blocks="$STATE/gate-blocks" out rc n
   mkdir -p "$STATE"
   scripts_changed || return 0

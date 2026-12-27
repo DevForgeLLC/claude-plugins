@@ -63,7 +63,7 @@ Keep each subagent small, because its whole context is re-sent on every call it 
 1. **Clarify** this task with the user until its goal and scope are unambiguous. Ask rather than assume.
 2. **Explore** (only if the pointers you have don't already answer where the code lives).
 3. **Agree the shape** before any code, when the task adds a feature or touches structure: list the projects, folders, and key types it will create or change, in 3-8 lines. The default is in CLAUDE.md (one app project plus one test project, feature folders, Minimal APIs, Dapper, no ORM, no extra layers or single-implementation interfaces); in an existing app, its own conventions are the default. Anything beyond the default needs a stated reason and the user's yes, recorded in the wiki.
-4. **Implement** with `dotnet-kit:implementer`. Its quality gate (build, tests, formatting) runs automatically when it finishes.
+4. **Implement** with `dotnet-kit:implementer`. Its quality gate (build, tests, formatting) runs automatically when it finishes, so don't run the build or tests again yourself unless the code changed since, such as after a merge.
 5. **Review**: read `${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md` and follow it for the change.
 6. **Fix**: send Critical and High findings, plus any Medium the user agrees to, to one fresh `dotnet-kit:implementer`. Re-run only the reviewer whose findings were fixed, on the new diff.
 7. **Report** to the user. Commit only if the user has said commits are OK for this repo (ask once, record the answer in `preferences/`).

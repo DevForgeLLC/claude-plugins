@@ -32,6 +32,16 @@ echo '{}' | bash "$KIT" gate > "$WORK/a" 2>&1 & sleep 1
 echo '{}' | bash "$KIT" gate > "$WORK/b" 2>&1; wait
 check "a second gate reuses the first one's pass" '[ ! -s "$WORK/a" ] && [ ! -s "$WORK/b" ] && [ "$(wc -l < "$RUNS")" -eq 1 ]'
 
+rm -f .claude/.state/gate-pass "$RUNS"
+echo '{"hook_event_name":"Stop","background_tasks":[{"id":"a1","type":"subagent"}]}' | bash "$KIT" gate > "$WORK/a" 2>&1
+check "the main gate leaves a running implementer's code alone" '[ ! -s "$WORK/a" ] && [ ! -e "$RUNS" ]'
+echo '{"hook_event_name":"SubagentStop","background_tasks":[{"id":"a1","type":"subagent"}]}' | bash "$KIT" gate > "$WORK/a" 2>&1
+check "a finished implementer is still checked" '[ "$(wc -l < "$RUNS")" -eq 1 ]'
+
+rm -f .claude/.state/gate-pass "$RUNS"
+echo '{"hook_event_name":"Stop","background_tasks":[{"id":"s1","type":"shell"}]}' | bash "$KIT" gate > "$WORK/a" 2>&1
+check "a background shell doesn't turn the gate off" '[ "$(wc -l < "$RUNS")" -eq 1 ]'
+
 bash -c 'exit 0' & dead=$!; wait $dead; echo $dead > $LOCK
 check "a dead process's lock is taken over" 'bash "$KIT" compile | grep -q "compile: ok"'
 echo $$ > $LOCK

@@ -9,7 +9,7 @@ Review the change between a base ref and the working tree. Each reviewer runs in
 
 ## 1. Gate first
 
-Run `echo '{}' | dotnet-kit gate`. It returns at once when the quality gate already passed for these exact changes (usually it did, when the implementer finished); otherwise it formats, builds, and tests. No output means it passed. If the gate is turned off (`CLAUDE_GATE=0`), run `dotnet build` and `dotnet test` instead. If it reports a failure, stop and send it to a `dotnet-kit:implementer`. Don't spend reviewer tokens on code that doesn't build.
+Run `echo '{}' | dotnet-kit gate`. It returns at once when the quality gate already passed for these exact changes (usually it did, when the implementer finished); otherwise it formats, builds, and tests. No output means it passed. "Not checked" means locked files or a package advisory got in the way: tell the user what it names, and don't treat the change as passed. If the gate is turned off (`CLAUDE_GATE=0`), run `dotnet build` and `dotnet test` instead. If it reports a failure, stop and send it to a `dotnet-kit:implementer`. Don't spend reviewer tokens on code that doesn't build.
 
 ## 2. Pin the change and write the review bundle
 
