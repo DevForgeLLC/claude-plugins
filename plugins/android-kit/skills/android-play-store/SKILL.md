@@ -5,26 +5,26 @@ description: Ship an Android app to Google Play from Windows, Linux or a Mac. Us
 
 # Shipping an Android app on Google Play
 
-Claude builds the signed `.aab` on this machine. The owner does every Play Console step in the browser. Play Console layout and form fields below are as seen in December 2026.
+Claude builds the signed `.aab` on this machine. The owner does every Play Console step in the browser. Play Console layout and form fields below are as seen in December 2026, when the first app to take this path went live. First time on this machine: [setup.md](setup.md).
 
 ## This machine's values
 
 Read `~/.claude/android-play-store.local.md` first. It holds what this skill never contains. In this skill they appear as `<developer name>`, `<public email>`, `<key dir>`, `<testers list>`.
 
-If the file is missing, ask the owner for each value below and write the file. Never copy its values into a repo, an issue or anything public.
+If the file is missing, ask the owner for each value below, check what you can, and write the file. If a check fails, go through [setup.md](setup.md) first. Never copy its values into a repo, an issue or anything public.
 
-| Key | What it is |
+| Key | What it is, and how to check it |
 |---|---|
 | Developer account | organization or personal; the name shown on Play |
 | Public contact | email (and optional phone) shown on the developer profile and to EU users; never a personal one |
-| Upload key folder | outside every repo, for example `%USERPROFILE%\keys`; one `.jks` and one `.pass` per app |
+| Upload key folder | outside every repo, for example `%USERPROFILE%\keys`; one `.jks` and one `.pass` per app. `git -C <key dir> rev-parse` must fail |
 | Testers list | the email list used by internal testing and license testing |
 | Release standard | does a release go live when Google approves it (managed publishing off)? Ask once |
-| Worked examples | earlier apps on this machine whose release guide can be copied (none on a first app) |
+| Worked examples | earlier apps on this machine whose release guide and answers file can be copied (none on a first app) |
 
 ## Working with the owner
 
-Walk the owner through every console step **one action at a time**: the menu path, the button's label, what the thing is for, what they see when it worked. Ask for a screenshot when a screen might not match. Answer what they ask in plain words first.
+Walk the owner through every console step **one action at a time**: the menu path, the button's label, what the thing is for, what they see when it worked. Ask for a screenshot when a screen might not match. Answer what they ask in plain words first. When the console shows a notice this skill doesn't cover, look it up in Google's current help, not from memory.
 
 ## The path
 
@@ -36,13 +36,14 @@ Each step ends when its *done when* holds. Read the file named in a step when yo
 4. **Create the app.** [console.md](console.md) "Create the app".
 5. **Internal testing.** [console.md](console.md) "Internal testing". *Done when* a tester installs it from Play on a phone.
 6. **In-app products** (if any). [console.md](console.md) "One-time products" and "License testing". Needs step 5 first.
-7. **App content.** [console.md](console.md) "App content". *Done when* Dashboard > Set up your app shows every task done.
+7. **App content.** The live privacy page must name Android first. [console.md](console.md) "App content". *Done when* Dashboard > Set up your app shows every task done.
 8. **Store listing.** [console.md](console.md) "Store listing"; tags only from [play-store-tags.md](play-store-tags.md).
-9. **Phone check.** A tester runs the internal build: launch, every main feature, a purchase on the test card, sharing, back button.
-10. **Production.** [console.md](console.md) "Production". *Done when* the release is sent for review.
+9. **Phone check.** A tester runs the internal build: launch, every main feature, a purchase on the test card, sharing, back button. Write down what was *not* tried.
+10. **Production.** [console.md](console.md) "Production". *Done when* the changes are submitted on Publishing overview.
+11. **After approval.** [console.md](console.md) "After approval". *Done when* the store link opens the listing and the app's website points to it.
 
-Every later upload: raise the version code, build, upload to internal testing, check on a phone, promote to production.
+Every later upload: raise the version code, build, check the `.aab`, upload to internal testing, check on a phone, promote to production, submit for review.
 
 ## Writing it back
 
-Every finding goes into the app's repo: its Android release guide (what to do and what to type) and its wiki (what was learned, dated). Machine-specific values go into `~/.claude/android-play-store.local.md`. Fix this skill too when the finding holds for every app, keeping it free of those values.
+Every finding goes into the app's repo: its Android release guide (what to do), its answers file (what to type; share the iOS one if there is one and list only the Play differences) and its wiki (what was learned, dated). Record each submission, approval and go-live the day it happens: a later session can't see the Play Console. Machine-specific values go into `~/.claude/android-play-store.local.md`. Fix this skill too when the finding holds for every app, keeping it free of those values.
