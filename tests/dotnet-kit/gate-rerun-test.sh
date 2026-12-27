@@ -56,6 +56,18 @@ gate; check "a package advisory goes to the user" '[[ "$OUT" == *"Not checked"* 
 printf '%s\nA.cs(1,1): error CS1002: ; expected\n' "$LOCK" > "$WORK/reply"
 gate; check "a code error still blocks" '[[ "$OUT" == *decision*CS1002* ]]'
 
+# A subagent whose folder is the main checkout but whose work is in a worktree.
+rm -f "$WORK/reply"; git add -A; git commit -qm rest; git branch -M main; git worktree add -q -b card .claude/worktrees/S1
+sub() { rm -f "$WORK/builds"; OUT="$(echo "{\"hook_event_name\":\"SubagentStop\",\"agent_transcript_path\":\"$FAKE_WORK/agent.jsonl\"}" | PATH="$WORK/bin:$PATH" "$APP" gate)"; BUILDS=$(cat "$WORK/builds" 2>/dev/null | wc -c); }
+said() { echo "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"$1\",\"input\":{\"$2\":\"$3\"}}]}}" > "$WORK/agent.jsonl"; }
+W=.claude/worktrees/S1; echo 'class W;' > $W/W.cs
+said Read file_path 'C:\\app\\.claude\\worktrees\\S1\\W.cs'; sub; check "reading a worktree doesn't check it" '[ $BUILDS = 0 ]'
+said Bash command "cd /c/app/.claude/worktrees/S10 && ls"; sub; check "a similar worktree name doesn't match" '[ $BUILDS = 0 ]'
+said Edit file_path 'C:\\app\\.claude\\worktrees\\S1\\W.cs'; sub; check "an edited worktree is checked" '[ $BUILDS = 1 ] && [ -f $W/.claude/.state/gate-pass ]'
+(cd $W && git add -A && git commit -qm w); sub; check "committing checked work doesn't check again" '[ $BUILDS = 0 ]'
+(cd $W && echo 'class W2;' > W.cs && git commit -qam w2); said Bash command "cd /c/app/$W && git commit -m w2"
+echo 'W.cs(1,1): error CS1002: ; expected' > "$WORK/reply"; sub; check "unchecked commits in a worktree are checked" '[[ "$OUT" == *decision*CS1002* ]]'
+
 pre() { echo "{\"tool_name\":\"Read\",\"cwd\":\"$(pwd -W 2>/dev/null || pwd)\",\"tool_input\":{\"file_path\":\"$(pwd -W 2>/dev/null || pwd)/$1\"}}" | "$APP" pre-tool; }
 mkdir -p .claude/.state/review; yes 'a line that is long enough to count' | head -1500 | tee big.txt > .claude/.state/review/diff.patch
 check "a big file read is refused" '[[ "$(pre big.txt)" == *deny* ]]'

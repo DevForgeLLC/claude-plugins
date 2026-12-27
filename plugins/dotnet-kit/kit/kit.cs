@@ -523,16 +523,58 @@ static class Hooks
         {
             return 0;
         }
-        var root = Path.GetFullPath(top);
+        var worktrees = hookEvent == "SubagentStop" ? TouchedWorktrees(top, input["agent_transcript_path"]?.GetValue<string>()) : [];
+        foreach (var tree in worktrees.Count > 0 ? worktrees : [top])
+        {
+            // A hook prints one JSON answer, so the first tree with something to say ends the check.
+            if (GateTree(Path.GetFullPath(tree), hookEvent))
+            {
+                break;
+            }
+        }
+        return 0;
+    }
+
+    // A subagent told to work in a worktree often keeps the main checkout as its folder, so go by the paths in its edits and commands.
+    static List<string> TouchedWorktrees(string top, string? transcript)
+    {
+        if (transcript is null || !File.Exists(transcript))
+        {
+            return [];
+        }
+        using var stream = new FileStream(transcript, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var touched = new StringBuilder();
+        foreach (var line in new StreamReader(stream).ReadToEnd().Split('\n').Where(l => l.Contains("\"tool_use\"")))
+        {
+            try
+            {
+                foreach (var block in JsonNode.Parse(line)?["message"]?["content"] as JsonArray ?? [])
+                {
+                    if (block?["name"]?.ToString() is "Edit" or "Write" or "Bash" or "PowerShell")
+                    {
+                        touched.Append(block["input"]?["file_path"] ?? block["input"]?["command"]).Append('\n');
+                    }
+                }
+            }
+            catch (System.Text.Json.JsonException) { } // a line still being written
+        }
+        var paths = Regex.Replace(touched.ToString(), @"[\\/]+", "/");
+        // The first entry is the main checkout. Match on the last two folders: shells write the drive differently.
+        return Proc.Git(top, "worktree", "list", "--porcelain").Split('\n').Where(l => l.StartsWith("worktree ", StringComparison.Ordinal)).Skip(1).Select(l => l[9..].Trim())
+            .Where(w => Regex.IsMatch(paths, Regex.Escape(string.Join('/', w.Split('/').TakeLast(2))) + @"(?![\w.-])", RegexOptions.IgnoreCase)).ToList();
+    }
+
+    // Returns whether it printed an answer.
+    static bool GateTree(string root, string hookEvent)
+    {
         if (!Repo.IsActive(root))
         {
-            return 0;
+            return false;
         }
         var target = Repo.BuildTarget(root);
-        var changes = Changes(root);
-        if (target is null || changes.Length == 0)
+        if (target is null || (Changes(root).Length == 0 && !(hookEvent == "SubagentStop" && HasOwnCommits(root))))
         {
-            return 0;
+            return false;
         }
 
         var state = Repo.StateDir(root);
@@ -540,7 +582,7 @@ static class Hooks
         var blocksFile = Path.Combine(state, "gate-blocks");
         if (File.Exists(passFile) && File.ReadAllText(passFile) == Fingerprint(root))
         {
-            return 0;
+            return false;
         }
 
         // Fix whitespace first: deterministic and free of tokens. Only in changed files, so untouched code isn't rewritten.
@@ -572,12 +614,12 @@ static class Hooks
         {
             File.WriteAllText(passFile, fingerprint);
             File.Delete(blocksFile);
-            return 0;
+            return false;
         }
         if (NotTheCode(report))
         {
             Console.WriteLine(new JsonObject { ["systemMessage"] = "Quality gate: Not checked. Locked files or a package advisory stopped the build, not the code. Close the app or build that holds the files, or decide on the package.\n" + report }.ToJsonString());
-            return 0;
+            return true;
         }
 
         var blocks = (File.Exists(blocksFile) && int.TryParse(File.ReadAllText(blocksFile), out var n) ? n : 0) + 1;
@@ -586,14 +628,14 @@ static class Hooks
         {
             File.Delete(blocksFile);
             Console.WriteLine(new JsonObject { ["systemMessage"] = "Quality gate still failing after several attempts; handing back to you.\n" + report }.ToJsonString());
-            return 0;
+            return true;
         }
         Console.WriteLine(new JsonObject
         {
             ["decision"] = "block",
             ["reason"] = $"Quality gate failed ({hookEvent}). Fix the cause; don't suppress analyzers or skip tests:\n{report}",
         }.ToJsonString());
-        return 0;
+        return true;
     }
 
     static string? Check(string root, string[] dotnetArgs)
@@ -603,6 +645,10 @@ static class Hooks
         var shown = "dotnet " + string.Join(' ', dotnetArgs.Select(a => File.Exists(a) ? Repo.Relative(root, a) : a));
         return code == 0 ? null : Condense.Summarize(shown, code, log, root);
     }
+
+    // An implementer may have committed its work, which leaves no changes to see.
+    static bool HasOwnCommits(string root) =>
+        new[] { "main", "master" }.Any(b => Proc.Git(root, ["log", "-1", "--format=%h", $"{b}..HEAD", "--", .. DotnetPaths]).Length > 0);
 
     static string Changes(string root) => Proc.Git(root, ["status", "--porcelain", "--", .. DotnetPaths]);
 
