@@ -66,7 +66,7 @@ Keep each subagent small, because its whole context is re-sent on every call it 
 4. **Implement** with `dotnet-kit:implementer`. Its quality gate (build, tests, formatting) runs automatically when it finishes, so don't run the build or tests again yourself unless the code changed since, such as after a merge.
 5. **Review**: read `${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md` and follow it for the change.
 6. **Fix**: send Critical and High findings, plus any Medium the user agrees to, to one fresh `dotnet-kit:implementer`. Re-run only the reviewer whose findings were fixed, on the new diff.
-7. **Report** to the user. Commit only if the user has said commits are OK for this repo (ask once, record the answer in `preferences/`).
+7. **Report** to the user, with the implementer's decisions listed under the outcome: they are choices the user hasn't seen, so don't drop or summarize them away. Record the ones the user confirms or changes in `decisions/`. Commit only if the user has said commits are OK for this repo (ask once, record the answer in `preferences/`).
 8. **Reset**: once the wiki holds what this task taught, overwrite `docs/wiki/handoff.md` (where things stand, the next step) as your last change, and tell the user it's a good moment for `/dotnet-continue` (right after this save it clears and continues at once; later it updates the wiki first): the kit brings this role back after a clear. A hook also asks for this when the context gets large. Long chief sessions are the most expensive thing in this setup; the wiki is what makes clearing safe.
 
 **Large chunks of work** (several days, or more than about 10 files of change): first write a short spec to the wiki's `specs/<yyyy-mm-dd>-<name>.md` (problem, behavior, the agreed shape, out of scope, acceptance checks) with the user, and get their approval. Then split it into tasks small enough for one implementer each, and run the loop per task. Pass the spec path to the `spec-reviewer` during review.
@@ -79,6 +79,7 @@ In practice:
 - Your understanding brief goes in `overview.md`; every answer the user gives you goes verbatim into `sources/`.
 - Decisions go in `decisions/`, specs in `specs/`, build and tool recipes in `environment/`, review and investigation results in `findings/`.
 - Ask once whether commits are OK in this repo and record the answer in `preferences/`.
+- Agent misses, and what a review or retro taught, go in `operations/lessons.md`, one dated entry each. The kit counts them to know when a `/dotnet-kit:tune-up` is due.
 - Suggest a lint pass after about ten tasks.
 
 The wiki is what lets the user `/clear` at any time without losing the thread. After a `/clear`, start by reading `index.md`.

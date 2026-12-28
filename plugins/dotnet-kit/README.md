@@ -33,6 +33,18 @@ It asks what you're doing, sets the repo up the first time, lets you choose whic
 
 In a .NET repo that isn't set up, or has no wiki, a new session suggests `/dotnet-kit:start`.
 
+Three skills start themselves when you describe the problem, or by name:
+
+| Say something like | What runs |
+| --- | --- |
+| "The reports page is slow" | `/dotnet-kit:speedup`: measures, fixes structural causes, proves the output is unchanged |
+| "This screen is cluttered" | `/dotnet-kit:ui-cleanup`: removes clutter; keeps features and text about money, legal duties and data loss |
+| "Agents keep missing the same rule", "CI is slow", "our tests are full of junk" | `/dotnet-kit:tune-up [docs\|ci\|tests]`: points agents at the right rules, finds CI runs and tests that can go |
+
+A new session also suggests a tune-up, at most once a week, when one is due: 10 new entries in `docs/wiki/operations/lessons.md`, more than a quarter of recent pushes changing only docs while CI ran for them, or a test suite 50% slower than at the last tune-up. `dotnet-kit tune-up` shows the numbers.
+
+Whoever writes the code, Claude ends feature work with the design decisions you didn't specify, so you can overrule them.
+
 Other commands: `/dotnet-kit:evaluate [quick|standard|deep]`, `/dotnet-kit:review [base] [--full]`, `/dotnet-kit:upgrade`, `/dotnet-kit:chief-of-staff`.
 
 Where your tokens go: `dotnet-kit usage [--days N | --all] [--session <id>]` reads this repo's Claude Code session logs (local only) and reports cost at API prices by model, main session vs subagents, agent type, workflow, and tool, plus how many tokens each tool's output kept in context, cache rebuilds, and the most expensive sessions. Full report: `.claude/.state/usage.md`.
@@ -59,7 +71,8 @@ Hooks are inactive in any repo until `/dotnet-kit:start` sets it up (`.claude/do
 
 ```
 .claude-plugin/plugin.json
-skills/      start, evaluate, chief-of-staff, review, upgrade
+skills/      start, evaluate, chief-of-staff, review, upgrade, speedup, ui-cleanup, tune-up
+evals/       checks that the right skill starts for a request (claude plugin eval)
 agents/      explorer (Haiku), implementer, analyst, standards/performance/spec reviewers,
              finding-verifier (Sonnet), security-reviewer (Opus)
 hooks/       hooks.json (runs kit/kit.cs)
@@ -70,7 +83,15 @@ templates/   files `init` writes into a repo (new / existing)
 
 ## Tuning
 
-Per repo, in `.claude/settings.local.json` under `"env"`: `CLAUDE_GATE=0` (gate off), `CLAUDE_GATE_TESTS=0` (skip tests in the gate), `CLAUDE_GATE_MAX_BLOCKS` (default 3), `CLAUDE_DOTNET_MAX_LINES` (default 40), `KIT_MAX_FULL_READ_LINES` (default 1000; 0 = off), `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (kit default 300000).
+Per repo, in `.claude/settings.local.json` under `"env"`: `CLAUDE_GATE=0` (gate off), `CLAUDE_GATE_TESTS=0` (skip tests in the gate), `CLAUDE_GATE_MAX_BLOCKS` (default 3), `CLAUDE_DOTNET_MAX_LINES` (default 40), `KIT_MAX_FULL_READ_LINES` (default 1000; 0 = off), `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (kit default 300000), `CLAUDE_TUNE_UP=0` (no tune-up reminder).
+
+## Checking the triggers
+
+After changing a skill's description, run this from `plugins/dotnet-kit`. It starts a real Claude session for each of ten short requests, on your own account:
+
+```powershell
+claude plugin eval . --ablation none --runs 1
+```
 
 ## Credits
 

@@ -9,6 +9,7 @@
 //   gate            Stop / SubagentStop: format, build, test before finishing. On Stop, first: at half the
 //                   auto-compact window, have Claude save its place and ask the user to /clear
 //   session-start   SessionStart: restore the recorded workflow; nudge when a newer .NET SDK is installed
+//                   or, at most once a week, when a tune-up is due
 // Helper commands:
 //   status                  JSON summary of this repo for /start
 //   plugins                 compact plugin + MCP summary for /start
@@ -18,6 +19,7 @@
 //   review-bundle [base]    write the diff + structure report the reviewers read
 //   centralize [csproj...]  after `dotnet new`: move versions/settings to the central files
 //   metrics                 print the repo's structure metrics
+//   tune-up [--done docs,ci,tests]  what a tune-up would work on; --done starts the count again
 //   usage [--days N|--all] [--session id]  where this repo's Claude Code tokens go (from the session logs)
 
 using System.Diagnostics;
@@ -39,13 +41,14 @@ return (args.Length > 0 ? args[0] : "") switch
     "review-bundle" => Review.Bundle(args.Length > 1 ? args[1] : null),
     "centralize" => Projects.Centralize(args[1..]),
     "metrics" => Metrics.Print(Repo.Root()),
+    "tune-up" => TuneUp.Command(args[1..]),
     "usage" => TokenUsage.Print(args[1..]),
     _ => Usage(),
 };
 
 static int Usage()
 {
-    Console.Error.WriteLine("usage: dotnet-kit status|init --mode new|existing|facts|run <cmd...>|review-bundle [base]|centralize [csproj...]|metrics|usage [--days N|--all] [--session id]");
+    Console.Error.WriteLine("usage: dotnet-kit status|init --mode new|existing|facts|run <cmd...>|review-bundle [base]|centralize [csproj...]|metrics|tune-up [--done docs,ci,tests]|usage [--days N|--all] [--session id]");
     return 2;
 }
 
@@ -604,9 +607,14 @@ static class Hooks
         }
         if (report is null && !Settings.Off("CLAUDE_GATE_TESTS"))
         {
+            var watch = Stopwatch.StartNew();
             foreach (var project in Repo.TestTargets(root, target))
             {
                 report ??= Check(root, ["test", project, "--no-build", "--nologo"]);
+            }
+            if (report is null)
+            {
+                TuneUp.RecordTests(root, watch.Elapsed.TotalSeconds);
             }
         }
 
@@ -774,11 +782,15 @@ static class Hooks
         }
         else if (workflow is "targeted")
         {
-            Console.WriteLine("This repo is in dotnet-kit targeted mode: work directly in this session, one focused task at a time, by the rules in CLAUDE.md. Offer /dotnet-kit:review after a meaningful change.");
+            Console.WriteLine("This repo is in dotnet-kit targeted mode: work directly in this session, one focused task at a time, by the rules in CLAUDE.md. When a task adds or changes behavior, end with the taste and design decisions the user's request didn't settle, the ones they're most likely to disagree with first, each with the main alternative and what switching would take. Offer /dotnet-kit:review after a meaningful change.");
         }
         if (workflow is not null)
         {
             Console.WriteLine("Open your first reply with one line naming the active dotnet-kit workflow. It is active even though no skill was invoked in this session; say so if asked.");
+        }
+        if (TuneUp.Reminder(root) is { } reminder)
+        {
+            Console.WriteLine(reminder);
         }
         var props = Path.Combine(root, "Directory.Build.props");
         if (!File.Exists(props))
@@ -792,6 +804,181 @@ static class Hooks
             Console.WriteLine($"Note: .NET SDK {latest.Value.Version} is installed but this repo targets net{target.Groups[1].Value}.0. Mention that /dotnet-kit:upgrade can move it to net{latest.Value.Major}.0.");
         }
         return 0;
+    }
+}
+
+// Decides when a repo is worth a tune-up, from what agents, pushes and the gate leave behind. Costs no tokens until something is due.
+static class TuneUp
+{
+    const int NewLessons = 10, MinPushes = 20, MaxPushes = 30, DocsOnlyPercent = 25, SlowerPercent = 50, MinTestSeconds = 30, TestRuns = 5, ReminderDays = 7;
+
+    static readonly Regex LessonEntry = new(@"^(#{2,}|[-*]) +\**\d{4}-\d\d-\d\d", RegexOptions.Multiline);
+    static readonly Regex OnPush = new(@"^\s*(push:|-\s*push\s*$|[""']?on[""']?:.*\bpush\b)", RegexOptions.Multiline);
+    static readonly Regex PathFilter = new(@"^\s*paths(-ignore)?:", RegexOptions.Multiline);
+
+    public static int Command(string[] args)
+    {
+        var root = Repo.Root();
+        var state = Load(root);
+        if (args is ["--done", ..])
+        {
+            var parts = string.Join(',', args[1..]).Split([',', ' '], StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0 || parts.Except(["docs", "ci", "tests"]).Any())
+            {
+                Console.Error.WriteLine("usage: dotnet-kit tune-up --done docs,ci,tests");
+                return 2;
+            }
+            if (parts.Contains("docs"))
+            {
+                state["lessons"] = Lessons(root);
+            }
+            if (parts.Contains("ci"))
+            {
+                state["ciSince"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            }
+            if (parts.Contains("tests"))
+            {
+                // The next runs set the new normal: the user may still be applying the changes.
+                state.Remove("testSeconds");
+                state.Remove("normalTestSeconds");
+            }
+            Save(root, state);
+            Console.WriteLine($"Tune-up recorded: {string.Join(", ", parts)}.");
+            return 0;
+        }
+        foreach (var (part, due, text) in Signals(root, state))
+        {
+            Console.WriteLine($"{part,-6}{(due ? "due      " : "not due  ")}{text}");
+        }
+        return 0;
+    }
+
+    // One line for the session start, or null. Looks at most once a day and speaks at most once a week.
+    public static string? Reminder(string root)
+    {
+        if (Settings.Off("CLAUDE_TUNE_UP"))
+        {
+            return null;
+        }
+        var state = Load(root);
+        var today = DateTime.Today;
+        if (Date(state, "checked") == today || Date(state, "reminded") > today.AddDays(-ReminderDays))
+        {
+            return null;
+        }
+        state["checked"] = $"{today:yyyy-MM-dd}";
+        var due = Signals(root, state).Where(s => s.Due).ToList();
+        if (due.Count > 0)
+        {
+            state["reminded"] = $"{today:yyyy-MM-dd}";
+        }
+        Save(root, state);
+        return due.Count == 0 ? null
+            : $"A dotnet-kit tune-up is due: {string.Join("; ", due.Select(s => s.Text))}. In your first reply, tell the user in one line, with the reason and the command: /dotnet-kit:tune-up {string.Join(' ', due.Select(s => s.Part))}. Don't start it unless they ask, and don't bring it up again this session.";
+    }
+
+    // The gate reports how long the whole suite took when it passed.
+    public static void RecordTests(string root, double seconds)
+    {
+        var state = Load(root);
+        var runs = Seconds(state).Append(Math.Round(seconds, 1)).TakeLast(TestRuns).ToList();
+        state["testSeconds"] = new JsonArray(runs.Select(s => (JsonNode)s).ToArray());
+        if (runs.Count == TestRuns)
+        {
+            state["normalTestSeconds"] ??= Median(runs);
+        }
+        Save(root, state);
+    }
+
+    static IEnumerable<(string Part, bool Due, string Text)> Signals(string root, JsonObject state)
+    {
+        var lessons = Lessons(root);
+        var added = lessons - Math.Min(lessons, state["lessons"]?.GetValue<int>() ?? 0);
+        yield return ("docs", added >= NewLessons, $"{added} lessons recorded since the last tune-up");
+
+        var (docsOnly, pushes) = CiRunsOnDocs(root) ? Pushes(root, state["ciSince"]?.GetValue<long>() ?? 0) : (0, 0);
+        yield return ("ci", pushes >= MinPushes && docsOnly * 100 > pushes * DocsOnlyPercent, pushes == 0
+            ? "no recent pushes that CI could have skipped"
+            : $"{docsOnly} of the last {pushes} pushes changed only docs, and CI has no path filter to skip them");
+
+        var runs = Seconds(state);
+        var normal = state["normalTestSeconds"]?.GetValue<double>() ?? 0;
+        var recent = runs.Count > 0 ? Median(runs) : 0;
+        yield return ("tests", normal > 0 && recent >= MinTestSeconds && recent * 100 >= normal * (100 + SlowerPercent), normal > 0
+            ? $"the test suite takes {recent:0}s, was {normal:0}s"
+            : $"not enough test runs recorded yet ({runs.Count} of {TestRuns})");
+    }
+
+    static int Lessons(string root)
+    {
+        var file = new[] { "docs/wiki", "wiki" }.Select(w => Path.Combine(root, w, "operations", "lessons.md")).FirstOrDefault(File.Exists);
+        return file is null ? 0 : LessonEntry.Count(File.ReadAllText(file));
+    }
+
+    static bool CiRunsOnDocs(string root)
+    {
+        var folder = Path.Combine(root, ".github", "workflows");
+        return Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*.y*ml").Select(File.ReadAllText)
+            .Any(y => OnPush.IsMatch(y) && !PathFilter.IsMatch(y));
+    }
+
+    // Pushes made from this machine, from git's own record of the remote branch. No network.
+    static (int DocsOnly, int Total) Pushes(string root, long since)
+    {
+        var branch = Proc.Git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").Trim();
+        var log = new[] { branch, "origin/main", "origin/master" }.Where(b => b.Length > 0)
+            .Select(b => Proc.Git(root, "reflog", "show", b, "--date=unix", "--format=%H|%gd|%gs")).FirstOrDefault(l => l.Length > 0) ?? "";
+        var entries = log.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split('|', 3)).Where(e => e.Length == 3).ToList();
+        int docsOnly = 0, total = 0;
+        foreach (var (now, before) in entries.Zip(entries.Skip(1)))
+        {
+            if (total == MaxPushes || (long.TryParse(Regex.Match(now[1], @"@\{(\d+)").Groups[1].Value, out var time) && time < since))
+            {
+                break;
+            }
+            var files = now[2].Contains("push", StringComparison.Ordinal)
+                ? Proc.Git(root, "diff", "--name-only", before[0], now[0]).Split('\n', StringSplitOptions.RemoveEmptyEntries) : [];
+            if (files.Length > 0)
+            {
+                total++;
+                docsOnly += files.All(f => f.StartsWith("docs/", StringComparison.Ordinal) || f.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) ? 1 : 0;
+            }
+        }
+        return (docsOnly, total);
+    }
+
+    static double Median(List<double> values) => values.Order().ElementAt(values.Count / 2);
+
+    static List<double> Seconds(JsonObject state) => (state["testSeconds"] as JsonArray ?? []).Select(n => n!.GetValue<double>()).ToList();
+
+    static DateTime? Date(JsonObject state, string key) => DateTime.TryParse(state[key]?.ToString(), out var date) ? date : null;
+
+    // Kept in the main checkout, so gates that run in worktrees add to the same record.
+    static string StateFile(string root)
+    {
+        var git = Proc.Git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").Trim();
+        return Path.Combine(Repo.StateDir(Path.GetFileName(git) == ".git" ? Path.GetDirectoryName(git)! : root), "tune-up.json");
+    }
+
+    static JsonObject Load(string root)
+    {
+        try
+        {
+            return File.Exists(StateFile(root)) ? JsonNode.Parse(File.ReadAllText(StateFile(root))) as JsonObject ?? [] : [];
+        }
+        catch (Exception e) when (e is IOException or System.Text.Json.JsonException)
+        {
+            return []; // another gate is writing it
+        }
+    }
+
+    static void Save(string root, JsonObject state)
+    {
+        try
+        {
+            File.WriteAllText(StateFile(root), state.ToJsonString());
+        }
+        catch (IOException) { } // only a reminder: never fail a hook over it
     }
 }
 

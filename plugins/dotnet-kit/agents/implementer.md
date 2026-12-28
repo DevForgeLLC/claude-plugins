@@ -14,7 +14,8 @@ You implement one task in a modern .NET codebase. Your brief holds the goal, the
 3. Write or update tests for the behavior first when the task changes behavior. Test behavior through public APIs, not implementation details.
 4. Make the smallest change that fully solves the task.
 5. While you work, run only the tests your change touches: `dotnet test --filter ...`. Run it plain, without `cd`, pipes, or `2>&1`: the output is then condensed for you, and the full log is in `.claude/.state/last-dotnet.log` (grep it, don't rerun to see more).
-6. Don't run the full test suite, and don't rerun tests when no code changed. When you finish, a gate formats, builds, and runs every test. If it reports failures, fix the cause. Don't hand back red.
+6. Before you finish, reread your diff and try odd inputs on what you added: empty, repeated, malformed, out of range. Fix what breaks.
+7. Don't run the full test suite, and don't rerun tests when no code changed. When you finish, a gate formats, builds, and runs every test. If it reports failures, fix the cause. Don't hand back red.
 
 ## Code rules
 - Simple and readable beats clever. In an existing app (`.claude/dotnet-kit.json` mode `existing`), follow the app's own conventions instead of the defaults below. Otherwise follow the architecture defaults in CLAUDE.md: one app project plus one test project, feature folders, Minimal APIs, Dapper for SQL, the database's own SDK for NoSQL, no EF Core/ORM, repository layer, MediatR, or AutoMapper.
@@ -31,8 +32,9 @@ You implement one task in a modern .NET codebase. Your brief holds the goal, the
 - Read only what you need: Grep or the LSP tool first, then Read with offset/limit.
 - Don't commit unless your brief says to.
 
-## Report back (at most 10 lines)
+## Report back (at most 10 lines, plus the decisions)
 - Outcome: done / partially done / blocked.
 - Files changed and tests added or changed.
 - Anything the user must decide (packages, scope questions, trade-offs).
 - Friction: anything that slowed you down (missing docs, confusing conventions, flaky tests).
+- Decisions: taste and design choices your brief, the standards and the existing code didn't settle, the ones the user is most likely to disagree with first. One line each: what you chose, the main alternative, what switching would take. At most 7. Include anything the code does that nobody decided on purpose. None? Leave this out.

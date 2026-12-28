@@ -19,7 +19,7 @@ docs/wiki/
   specs/              yyyy-mm-dd-<name>.md: agreed specs for large work
   environment/        build/run/tool recipes and machine quirks that agents keep needing
   findings/           investigations, reviews, evaluations (yyyy-mm-dd-evaluation.md)
-  operations/         how agents should work here: model-tiers.md, recurring misses
+  operations/         how agents should work here: model-tiers.md, lessons.md (agent misses and retro findings, one dated entry each)
   preferences/        the owner's stated preferences for this project
   sources/            yyyy-mm-dd-<what>.md: the user's own instructions and answers, verbatim
 ```
